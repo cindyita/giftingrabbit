@@ -245,7 +245,7 @@
                         <?php } ?>
                     </div>
                 </div>
-                <?php if($access[0]['role'] == 1){ ?>
+                <?php if(($access[0]['role'] ?? null) == 1){ ?>
                     <hr>
                     <div class="mt-3 d-flex gap-2 align-items-center">
                         <h6>Han agregado respuesta: (<?php echo count($wantGiftNames); ?>)</h6><span class="text-secondary d-flex gap-1 flex-wrap">

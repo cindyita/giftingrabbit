@@ -29,7 +29,8 @@ class QueryModel {
             $stmt = $this->executeQuery($query, $sanitizedParams);
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
-            return $e;
+            error_log('QueryModel::query: ' . $e->getMessage());
+            return [];
         }
     }
         
@@ -132,7 +133,7 @@ class QueryModel {
             $this->data = array();
         }
         
-        return $this->data[0]['id'];
+        return $this->data[0]['id'] ?? null;
     }
 
     private function sanitizeData($data) {

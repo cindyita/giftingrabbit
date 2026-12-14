@@ -31,7 +31,7 @@
                                         echo " <span class='text-info'>[Ya sorteado]</span>";} ?></a></strong>
                                     <span>Código: <?php echo $value['code'] ?></span>
                                     <span class="d-flex gap-2"><span>Usuarios: <?php echo $value['num_members'] ?></span><span>Contactos: <?php echo $value['num_contacts'] ?></span></span>
-                                    <span>Fecha del evento: <span class="dateFormat"><?php echo $value['event_date'] ?></span><?php if (strtotime($value['event_date']) < strtotime(date('Y-m-d'))) {echo " <span class='text-danger'>[El evento ya pasó]</span>";} ?></span>
+                                    <span>Fecha del evento: <span class="dateFormat"><?php echo $value['event_date'] ?></span><?php if (strtotime($value['event_date'] ?? '') < strtotime(date('Y-m-d'))) {echo " <span class='text-danger'>[El evento ya pasó]</span>";} ?></span>
                                 </div>
                             </div>
                             <div class="options">

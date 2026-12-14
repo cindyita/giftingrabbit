@@ -4,7 +4,7 @@ require_once "../models/queryModel.php";
 require_once("../../config.php");
 session_start();
 
-$action = $_GET['action'];
+$action = $_GET['action'] ?? '';
 switch ($action) {
     case 'login':
         login();
@@ -123,19 +123,19 @@ function login(){
         /*-ReCaptcha----------*/
         $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
         $recaptcha_secret = RECAPTCHA_SECRET; 
-        $recaptcha_response = $data['g-recaptcha-response']; 
+        $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
         $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
         $recaptcha = json_decode($recaptcha); 
 
-        if($recaptcha->success == true){
+        if(isset($recaptcha->success) && $recaptcha->success == true){
 
             $db = new QueryModel();
             $username = $data['username'];
             
             $user = $db->query("SELECT u.*, r.name as rolname, r.status as rolstatus FROM SYS_USER u JOIN SYS_ROL r ON u.id_rol = r.id WHERE username = :username OR email = :username", [':username' => $username]);
-            $user = $user[0];
+            $user = $user[0] ?? null;
 
-            if ($user && isset($user) && isset($user['password']) && $user['password'] == md5($data['pass'])) {
+            if ($user && isset($user['password']) && $user['password'] == md5($data['pass'] ?? '')) {
 
                 foreach ($user as $key => $value) {
                     if($key != "password"){
@@ -161,7 +161,7 @@ function login(){
 function checkusername(){
     $db = new QueryModel();
     $data = getData();
-    $username = $data['input'];
+    $username = $data['input'] ?? '';
     $value = $db->selectUnique("SYS_USER", "username = '".$username."'","username");
     if($value){
         echo 1;
@@ -173,7 +173,7 @@ function checkusername(){
 function checkemail(){
     $db = new QueryModel();
     $data = getData();
-    $email = $data['input'];
+    $email = $data['input'] ?? '';
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         echo 2;
@@ -201,11 +201,11 @@ function signup() {
         /*-ReCaptcha----------*/
         $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
         $recaptcha_secret = RECAPTCHA_SECRET; 
-        $recaptcha_response = $data['g-recaptcha-response']; 
+        $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
         $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
         $recaptcha = json_decode($recaptcha); 
 
-        if($recaptcha->success == true){
+        if(isset($recaptcha->success) && $recaptcha->success == true){
 
             date_default_timezone_set('UTC');
 
@@ -245,11 +245,11 @@ function forgotPassword(){
         /*-ReCaptcha----------*/
         $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
         $recaptcha_secret = RECAPTCHA_SECRET; 
-        $recaptcha_response = $data['g-recaptcha-response']; 
+        $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
         $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
         $recaptcha = json_decode($recaptcha); 
 
-        if($recaptcha->success == true){
+        if(isset($recaptcha->success) && $recaptcha->success == true){
 
             $db = new QueryModel();
             $usernamemail = $data['usernamemail'];
@@ -258,6 +258,7 @@ function forgotPassword(){
                 FROM SYS_USER 
                 WHERE username = :usernamemail OR email = :usernamemail", [":usernamemail" => $usernamemail]);
 
+            $send = 0;
             if (!empty($account)) {
 
                 date_default_timezone_set('UTC');
@@ -303,11 +304,11 @@ function recoverPass(){
         /*-ReCaptcha----------*/
         $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
         $recaptcha_secret = RECAPTCHA_SECRET; 
-        $recaptcha_response = $data['g-recaptcha-response']; 
+        $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
         $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
         $recaptcha = json_decode($recaptcha); 
 
-        if($recaptcha->success == true){
+        if(isset($recaptcha->success) && $recaptcha->success == true){
 
             $db = new QueryModel();
             $newpass = $data['pass'];
@@ -348,19 +349,19 @@ function saveprofile(){
 
     // Update data
     $updateData = [
-        'biography' => $data['biography']
+        'biography' => $data['biography'] ?? ''
     ];
 
-    if ($data['name']) {
+    if (!empty($data['name'])) {
         $updateData['name'] = $data['name'];
     }
-    if ($data['likes']) {
+    if (!empty($data['likes'])) {
         $updateData['likes'] = $data['likes'];
     }
-    if ($data['dislikes']) {
+    if (!empty($data['dislikes'])) {
         $updateData['dislikes'] = $data['dislikes'];
     }
-    if ($data['birthday']) {
+    if (!empty($data['birthday'])) {
         $updateData['birthday'] = $data['birthday'];
     }
     if ($newimgprofile) {
@@ -384,7 +385,7 @@ function updateProfile() {
     $id = $_SESSION['userdata']['id'];
     $user = $db->query("SELECT u.*, r.name AS rol FROM SYS_USER u 
     LEFT JOIN SYS_ROL r ON u.id_rol = r.id WHERE u.id = :id", [":id" => $id]);
-    $user = $user[0];
+    $user = $user[0] ?? null;
 
     $response['user'] = $user;
 
@@ -394,13 +395,19 @@ function updateProfile() {
 function saveSettings(){
     $data = getData();
     $db = new QueryModel();
+    $updateData = [];
 
-    if ($data['email']) {
+    if (!empty($data['email'])) {
         $updateData['email'] = $data['email'];
     }
 
-    if ($data['pass']) {
+    if (!empty($data['pass'])) {
         $updateData['password'] = md5($data['pass']);
+    }
+
+    if (empty($updateData)) {
+        echo json_encode(0);
+        return;
     }
 
     try {
@@ -417,11 +424,11 @@ function deleteAccount(){
     /*-ReCaptcha----------*/
     $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
     $recaptcha_secret = RECAPTCHA_SECRET; 
-    $recaptcha_response = $data['g-recaptcha-response']; 
+    $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
     $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
     $recaptcha = json_decode($recaptcha);
 
-    if ($recaptcha->success == true) {
+    if (isset($recaptcha->success) && $recaptcha->success == true) {
 
         $db = new QueryModel();
 
@@ -455,11 +462,11 @@ function sendContactForm(){
     /*-ReCaptcha----------*/
     $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
     $recaptcha_secret = RECAPTCHA_SECRET; 
-    $recaptcha_response = $data['g-recaptcha-response']; 
+    $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
     $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
     $recaptcha = json_decode($recaptcha);
 
-    if ($recaptcha->success == true) {
+    if (isset($recaptcha->success) && $recaptcha->success == true) {
 
         $db = new QueryModel();
 
@@ -576,7 +583,7 @@ function updateFeedExchanges(){
             $drawn = " <span class='text-info'>[Ya sorteado]</span>";
         }
 
-        if (strtotime($value['event_date']) < strtotime(date('Y-m-d'))) {
+        if (strtotime($value['event_date'] ?? '') < strtotime(date('Y-m-d'))) {
             $event_past = " <span class='text-danger'>[El evento ya pasó]</span>";
         }
 
@@ -630,7 +637,7 @@ function deleteExchange(){
     $db = new QueryModel();
 
     $query = $db->query('SELECT img FROM REG_EXCHANGES WHERE id = :id', [':id'=>$data['id']]);
-    if($query[0]['img']){
+    if(!empty($query[0]['img'])){
         $filePath = '../../assets/img/exchanges/'.$query[0]['img'];
         deleteFile($filePath);
     }
@@ -647,7 +654,7 @@ function deleteExchange(){
 function kickUserExchange(){
     $data = getData();
     $db = new QueryModel();
-    $query = $db->delete('REL_USER_EXCHANGE', 'id_exchange = '.$data['id_exchange'].'AND id_user = '.$data['id_user']);
+    $query = $db->delete('REL_USER_EXCHANGE', 'id_exchange = '.$data['id_exchange'].' AND id_user = '.$data['id_user']);
     echo json_encode($query);
 }
 
@@ -846,7 +853,7 @@ function deleteWantGift(){
             $db = new QueryModel();
             try {
                 $register = $db->select('REG_WISHGIFTS', 'id = ' . $id_comm);
-                if(isset($register) && $register[0]['id_user'] == $id_user){
+                if(!empty($register) && $register[0]['id_user'] == $id_user){
                     $register = $db->delete('REG_WISHGIFTS', 'id = ' . $id_comm);
                     echo json_encode($register);
                 }else{
@@ -977,7 +984,7 @@ function makeRaffle(){
         $db = new QueryModel();
         $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id_exchange AND id_user = :id_user",[":id_exchange"=>$id_exchange,":id_user"=>$id_user]);
 
-        if ($access[0]['role'] == 1) {
+        if (($access[0]['role'] ?? null) == 1) {
 
             $exchange = $db->select('REG_EXCHANGES', 'id = ' . $id_exchange);
             $admin_participates = $exchange[0]['admin_participates'];
@@ -1066,7 +1073,7 @@ function sendResultsByEmail(){
     $id_user = $_SESSION['userdata']['id'];
     $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id AND id_user = :id_user",[":id"=>$id_exchange,":id_user"=>$id_user]);
 
-    if ($access[0]['role'] == 1) {
+    if (($access[0]['role'] ?? null) == 1) {
         try {
             $exchange = $db->query('SELECT name,main_question FROM REG_EXCHANGES WHERE id = :id_exchange', [':id_exchange' => $id_exchange]);
 
@@ -1137,7 +1144,7 @@ function entranceLock(){
         $id_user = $_SESSION['userdata']['id'];
         $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id AND id_user = :id_user",[":id"=>$id_exchange,":id_user"=>$id_user]);
 
-        if ($access[0]['role'] == 1) {
+        if (($access[0]['role'] ?? null) == 1) {
             try {
                 $update = $db->update('REG_EXCHANGES', ['entrance_lock' => 1], 'id = ' . $id_exchange);
                 echo $update;
@@ -1162,7 +1169,7 @@ function entranceUnlock(){
     $id_user = $_SESSION['userdata']['id'];
     $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id AND id_user = :id_user",[":id"=>$id_exchange,":id_user"=>$id_user]);
 
-    if ($access[0]['role'] == 1) {
+    if (($access[0]['role'] ?? null) == 1) {
         try {
             $update = $db->update('REG_EXCHANGES', ['entrance_lock' => 0], 'id = ' . $id_exchange);
             echo $update;
@@ -1225,7 +1232,7 @@ function deleteFile($filePath) {
 
 
 function reducirTexto($texto, $longitudMaxima) {
-    $texto = strip_tags($texto);
+    $texto = strip_tags($texto ?? '');
     if (strlen($texto) > $longitudMaxima) {
         $textoReducido = substr($texto, 0, $longitudMaxima) . "[...]";
     } else {
