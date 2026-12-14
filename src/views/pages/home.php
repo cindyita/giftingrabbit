@@ -20,18 +20,18 @@
                         <div class="green-card">
                             <div class="head">
                                 <div class="img">
-                                    <a href="exchange?id=<?php echo $value['id']; ?>">
-                                        <img src="./assets/img/exchanges/<?php echo $value['img'] ?>" alt="img intercambio" onerror="this.src = './assets/img/system/defaultimg.webp'" loading="lazy">
+                                    <a href="exchange?id=<?php echo e($value['id']); ?>">
+                                        <img src="./assets/img/exchanges/<?php echo e($value['img']) ?>" alt="img intercambio" onerror="this.src = './assets/img/system/defaultimg.webp'" loading="lazy">
                                     </a>
                                 </div>
                                 <div class="info">
-                                    <strong><a href="exchange?id=<?php echo $value['id']; ?>"><?php echo $value['name'];
+                                    <strong><a href="exchange?id=<?php echo e($value['id']); ?>"><?php echo e($value['name']);
                                     if ($value['role'] == 1) {
                                         echo " <span class='text-warning'><i class='fa-solid fa-crown'></i></span>";} if ($value['drawn_on']) {
                                         echo " <span class='text-info'>[Ya sorteado]</span>";} ?></a></strong>
-                                    <span>Código: <?php echo $value['code'] ?></span>
-                                    <span class="d-flex gap-2"><span>Usuarios: <?php echo $value['num_members'] ?></span><span>Contactos: <?php echo $value['num_contacts'] ?></span></span>
-                                    <span>Fecha del evento: <span class="dateFormat"><?php echo $value['event_date'] ?></span><?php if (strtotime($value['event_date'] ?? '') < strtotime(date('Y-m-d'))) {echo " <span class='text-danger'>[El evento ya pasó]</span>";} ?></span>
+                                    <span>Código: <?php echo e($value['code']) ?></span>
+                                    <span class="d-flex gap-2"><span>Usuarios: <?php echo e($value['num_members']) ?></span><span>Contactos: <?php echo e($value['num_contacts']) ?></span></span>
+                                    <span>Fecha del evento: <span class="dateFormat"><?php echo e($value['event_date']) ?></span><?php if (strtotime($value['event_date'] ?? '') < strtotime(date('Y-m-d'))) {echo " <span class='text-danger'>[El evento ya pasó]</span>";} ?></span>
                                 </div>
                             </div>
                             <div class="options">
@@ -40,13 +40,13 @@
                                         <i class="fa-solid fa-ellipsis-vertical"></i>
                                     </a>
                                     <ul class="dropdown-menu">
-                                        <li><a class="dropdown-item" onclick="copyToClipboard('<?php echo $value['code'] ?>')">Copiar código <i class="fa-solid fa-clipboard"></i></a></li>
-                                        <li><a class="dropdown-item" href="exchange?id=<?php echo $value['id']; ?>">Ver intercambio <i class="fa-solid fa-eye"></i></a></li>
+                                        <li><a class="dropdown-item" onclick="copyToClipboard(<?php echo jsArg($value['code']) ?>)">Copiar código <i class="fa-solid fa-clipboard"></i></a></li>
+                                        <li><a class="dropdown-item" href="exchange?id=<?php echo e($value['id']); ?>">Ver intercambio <i class="fa-solid fa-eye"></i></a></li>
                                         <?php if ($value['role'] != 1) { ?>
-                                            <li><a class="dropdown-item" data-bs-toggle="modal" data-bs-target="#exitExchange" onclick="exitExchangeForm(<?php echo $value['id'] . ',\'' . $value['name'].'\''; ?>)">Salir del intercambio <i class="fa-solid fa-right-from-bracket"></i></a></li>
+                                            <li><a class="dropdown-item" data-bs-toggle="modal" data-bs-target="#exitExchange" onclick="exitExchangeForm(<?php echo (int)$value['id'] . ',' . jsArg($value['name']); ?>)">Salir del intercambio <i class="fa-solid fa-right-from-bracket"></i></a></li>
                                         <?php } ?>
                                         <?php if ($value['role'] == 1) { ?>
-                                            <li><a class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#deleteExchange" onclick="deleteExchangeForm(<?php echo $value['id'] . ',\'' . $value['name'].'\''; ?>)">Borrar intercambio <i class="fa-solid fa-trash"></i></a></li>
+                                            <li><a class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#deleteExchange" onclick="deleteExchangeForm(<?php echo (int)$value['id'] . ',' . jsArg($value['name']); ?>)">Borrar intercambio <i class="fa-solid fa-trash"></i></a></li>
                                         <?php } ?>
                                     </ul>
                                 </div>

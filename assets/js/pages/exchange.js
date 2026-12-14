@@ -287,6 +287,15 @@ function deleteContact(id,name) {
     $("#deleteContact-id").val(id);
 }
 
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 function viewContact(info) {
     $("#viewContact-name").text(info['name']);
     $("#viewContact-email").text(info['email']);
@@ -305,7 +314,7 @@ function viewContact(info) {
             res['type_result'] = res['type_result'] == 'USER' ? 'Usuario' : "Contacto";
             res['result_comment'] = res['result_comment'] ? res['result_comment'] : "";
             res['result_note'] = res['result_note'] ? res['result_note'] : "";
-            var html = '<span>Tipo: '+res['type_result']+'</span><br><span>Nombre: '+res['result_name']+'</span><br><span>Respuesta: '+res['result_comment']+'</span><br><span>Notas: '+res['result_note']+'</span>';
+            var html = '<span>Tipo: '+escapeHtml(res['type_result'])+'</span><br><span>Nombre: '+escapeHtml(res['result_name'])+'</span><br><span>Respuesta: '+escapeHtml(res['result_comment'])+'</span><br><span>Notas: '+escapeHtml(res['result_note'])+'</span>';
             $("#viewContact-result").html(html);
         },
         error: function (xhr, status, error) {
@@ -359,7 +368,7 @@ function viewResultsRaffle(id_exchange) {
             res = JSON.parse(res);
             var html = "";
             res.forEach(element => {
-                html += '<p>' + element['user_name'] + ' ['+element['type_user']+']' + ' => '+element['result_name']+' ['+element['type_result']+']' +'</p>';
+                html += '<p>' + escapeHtml(element['user_name']) + ' ['+escapeHtml(element['type_user'])+']' + ' => '+escapeHtml(element['result_name'])+' ['+escapeHtml(element['type_result'])+']' +'</p>';
             });
             $("#viewResultsRaffle-content").html(html);
         },

@@ -1,4 +1,4 @@
-<?php 
+<?php
 class QueryModel {
     private $db;
     private $data;
@@ -8,147 +8,137 @@ class QueryModel {
         $dbname = DB_NAME;
         $user = DB_USER;
         $pass = DB_PASS;
-        $this->db = new PDO('mysql:host='.$host.';dbname='.$dbname.';charset=utf8', $user, $pass);
-        $this->db->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+        $this->db = new PDO('mysql:host='.$host.';dbname='.$dbname.';charset=utf8mb4', $user, $pass, [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        ]);
+    }
+
+    /**
+     * Valida nombres de tablas y columnas (no se pueden pasar como parámetros en PDO).
+     * Solo se aceptan letras, números y guion bajo.
+     */
+    private function identifier($name) {
+        if (!is_string($name) || !preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $name)) {
+            throw new InvalidArgumentException('Identificador SQL no válido: ' . $name);
+        }
+        return $name;
+    }
+
+    /**
+     * Lista de columnas para SELECT: "*" o nombres separados por coma.
+     */
+    private function columnList($columns) {
+        if (!$columns || $columns === '*') {
+            return '*';
+        }
+        $cols = array_map('trim', explode(',', $columns));
+        return implode(', ', array_map([$this, 'identifier'], $cols));
     }
 
     private function executeQuery($query, $params) {
         $stmt = $this->db->prepare($query);
-        
-        foreach ($params as $key => $value) {
-            $stmt->bindValue($key, $value);
-        }
-
-        $stmt->execute();
+        $stmt->execute($params);
         return $stmt;
     }
 
+    /**
+     * Consulta libre con parámetros (:nombre). Devuelve [] si falla.
+     */
     public function query($query, $params = array()) {
         try {
-            $sanitizedParams = $this->sanitizeData($params);
-            $stmt = $this->executeQuery($query, $sanitizedParams);
+            $stmt = $this->executeQuery($query, $params);
+            if ($stmt->columnCount() === 0) {
+                return $stmt->rowCount() > 0 ? 1 : 0;
+            }
             return $stmt->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
             error_log('QueryModel::query: ' . $e->getMessage());
             return [];
         }
     }
-        
+
     public function insert($table, $data) {
-        $sanitizedData = $this->sanitizeData($data);
+        $table = $this->identifier($table);
+        $columns = array_map([$this, 'identifier'], array_keys($data));
 
-        $columns = implode(", ", array_keys($sanitizedData));
-        $placeholders = ":" . implode(", :", array_keys($sanitizedData));
+        $query = "INSERT INTO $table (" . implode(', ', $columns) . ") VALUES (:" . implode(', :', $columns) . ")";
 
-        $query = "INSERT INTO $table ($columns) VALUES ($placeholders)";
-        
         try {
             $stmt = $this->db->prepare($query);
-            $stmt->execute($sanitizedData);
+            $stmt->execute($data);
             return 1;
         } catch (PDOException $e) {
+            error_log('QueryModel::insert: ' . $e->getMessage());
             return 0;
         }
     }
 
-    public function select($table, $condition, $columns = null) {
-        if($columns){
-            $query = "SELECT $columns FROM $table WHERE $condition";    
-        }else{
-            $query = "SELECT * FROM $table WHERE $condition";    
-        }
-        
+    /**
+     * $condition debe usar marcadores (:w_id) y sus valores van en $params.
+     * Ejemplo: select('REG_EXCHANGES', 'id = :w_id', [':w_id' => $id])
+     */
+    public function select($table, $condition, $params = [], $columns = null) {
+        $query = "SELECT " . $this->columnList($columns) . " FROM " . $this->identifier($table) . " WHERE $condition";
+
         try {
-            $stmt = $this->db->prepare($query);
-            $stmt->execute();
-            $this->data = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            $this->data = $this->executeQuery($query, $params)->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
+            error_log('QueryModel::select: ' . $e->getMessage());
             $this->data = array();
         }
-        
+
         return $this->data;
     }
 
-    public function selectUnique($table, $condition, $columns = null) {
-        if($columns){
-            $query = "SELECT $columns FROM $table WHERE $condition";    
-        }else{
-            $query = "SELECT * FROM $table WHERE $condition";    
-        }
-        
-        try {
-            $stmt = $this->db->prepare($query);
-            $stmt->execute();
-            $this->data = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            $this->data = array();
-        }
-        if(isset($this->data[0])){
-            return $this->data[0];
-        }else{
-            return 0;
-        }
+    public function selectUnique($table, $condition, $params = [], $columns = null) {
+        $rows = $this->select($table, $condition, $params, $columns);
+        return $rows[0] ?? 0;
     }
 
-    public function update($table, $data, $condition) {
-        $sanitizedData = $this->sanitizeData($data);
+    /**
+     * Los marcadores de $condition deben empezar con :w_ para no chocar con las columnas de $data.
+     */
+    public function update($table, $data, $condition, $params = []) {
+        $table = $this->identifier($table);
 
         $setValues = [];
-        foreach ($sanitizedData as $key => $value) {
-            $setValues[] = $key . " = :" . $key;
+        $values = [];
+        foreach ($data as $key => $value) {
+            $col = $this->identifier($key);
+            $setValues[] = "$col = :set_$col";
+            $values[":set_$col"] = $value;
         }
-        $setClause = implode(", ", $setValues);
 
-        $query = "UPDATE $table SET $setClause WHERE $condition";
-        
+        if (!$setValues) {
+            return 0;
+        }
+
+        $query = "UPDATE $table SET " . implode(', ', $setValues) . " WHERE $condition";
+
         try {
             $stmt = $this->db->prepare($query);
-            $stmt->execute($sanitizedData);
+            $stmt->execute(array_merge($values, $params));
             return 1;
         } catch (PDOException $e) {
+            error_log('QueryModel::update: ' . $e->getMessage());
             return 0;
         }
     }
 
-    public function delete($table, $condition) {
-        $query = "DELETE FROM $table WHERE $condition";
-        
+    public function delete($table, $condition, $params = []) {
+        $query = "DELETE FROM " . $this->identifier($table) . " WHERE $condition";
+
         try {
-            $stmt = $this->db->prepare($query);
-            $stmt->execute();
+            $this->executeQuery($query, $params);
             return 1;
         } catch (PDOException $e) {
+            error_log('QueryModel::delete: ' . $e->getMessage());
             return 0;
         }
     }
 
-    public function lastid($table){
-        $query = "SELECT id FROM $table ORDER BY id DESC LIMIT 1";
-        
-        try {
-            $stmt = $this->db->prepare($query);
-            $stmt->execute();
-            $this->data = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e) {
-            $this->data = array();
-        }
-        
-        return $this->data[0]['id'] ?? null;
+    public function lastid($table = null){
+        return (int) $this->db->lastInsertId();
     }
-
-    private function sanitizeData($data) {
-        if (is_string($data)) {
-            $sanitizedData = $this->db->quote($data);
-        } elseif (is_int($data)) {
-            $sanitizedData = filter_var($data, FILTER_SANITIZE_NUMBER_INT);
-        } elseif (is_float($data)) {
-            $sanitizedData = filter_var($data, FILTER_SANITIZE_NUMBER_FLOAT, FILTER_FLAG_ALLOW_FRACTION);
-        } else {
-            $sanitizedData = $data;
-        }
-
-        return $sanitizedData;
-    }
-
 
 }

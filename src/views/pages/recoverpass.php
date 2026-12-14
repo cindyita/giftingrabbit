@@ -22,8 +22,7 @@
                     <input type="password" class="form-control" id="cpass" placeholder="Confirma la nueva contraseña" name="cpass" onblur="confirmpass()" required>
                 </div>
                 <div class="d-flex justify-content-center mb-3"><div class="g-recaptcha" data-sitekey="<?php echo RECAPTCHA_SITE; ?>"></div></div>
-                <input type="hidden" name="id_user" value="<?php echo $tokens[0]['id_user']; ?>" required>
-                <input type="hidden" name="token" value="<?php echo $token; ?>" required>
+                <input type="hidden" name="token" value="<?php echo e($token); ?>" required>
                 <button type="submit" class="button-primary">Enviar</button>
             </form>
         </div>

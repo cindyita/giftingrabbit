@@ -13,11 +13,11 @@
 
                 <div>
                     <div class="img-profile">
-                        <img src="./assets/img/<?php echo isset($user['img_profile']) ? 'user/img-profile/'.$user['img_profile'].'?upd='.time() : "system/defaultimgsq.webp"; ?>" alt="profileimg" onerror="this.src = './assets/img/system/defaultimgsq.webp'" loading="lazy">
+                        <img src="./assets/img/<?php echo e(isset($user['img_profile']) ? 'user/img-profile/'.$user['img_profile'].'?upd='.time() : "system/defaultimgsq.webp"); ?>" alt="profileimg" onerror="this.src = './assets/img/system/defaultimgsq.webp'" loading="lazy">
                     </div>
                     <br>
                     <div class="ribon" id="view-username">
-                        <?php echo $user['username']; ?>
+                        <?php echo e($user['username']); ?>
                     </div>
                 </div>
 
@@ -25,29 +25,29 @@
                     <div class="info d-flex flex-column gap-3">
                         <div>
                             <strong>Cumpleaños</strong>
-                            <p id="view-birthday"><?php echo $user['birthday']; ?></p>
+                            <p id="view-birthday"><?php echo e($user['birthday']); ?></p>
                         </div>
                         <div>
                             <strong>Me gusta</strong>
-                            <p id="view-likes"><?php echo $user['likes']; ?></p>
+                            <p id="view-likes"><?php echo e($user['likes']); ?></p>
                         </div>
                         <div>
                             <strong>No me gusta</strong>
-                            <p id="view-dislikes"><?php echo $user['dislikes']; ?></p>
+                            <p id="view-dislikes"><?php echo e($user['dislikes']); ?></p>
                         </div>
                     </div>
                     <div class="biography d-flex flex-column gap-3">
                         <div>
                             <strong>Nombre</strong>
-                            <p id="view-name"><?php echo $user['name']; ?></p>
+                            <p id="view-name"><?php echo e($user['name']); ?></p>
                         </div>
                         <div>
                             <strong>Biografía</strong>
-                            <p id="view-biography"><?php echo $user['biography']; ?></p>
+                            <p id="view-biography"><?php echo e($user['biography']); ?></p>
                         </div>
                         <div>
                             <strong>Usuario desde:</strong>
-                            <p id="view-registration"><span class="relativedate"><?php echo $user['timestamp_create']; ?></span></p>
+                            <p id="view-registration"><span class="relativedate"><?php echo e($user['timestamp_create']); ?></span></p>
                         </div>
                     </div>
                 </div>
@@ -71,14 +71,14 @@
 
                     <div class="d-flex flex-column align-items-center">
                         <div class="img-profile">
-                             <img src="./assets/img/<?php echo $user['img_profile'] ? 'user/img-profile/'.$user['img_profile'].'?upd='.time() : "system/defaultimgsq.webp"; ?>" alt="profileimg" id="img-preview" onerror="this.src = './assets/img/system/defaultimgsq.webp'" loading="lazy">
+                             <img src="./assets/img/<?php echo e($user['img_profile'] ? 'user/img-profile/'.$user['img_profile'].'?upd='.time() : "system/defaultimgsq.webp"); ?>" alt="profileimg" id="img-preview" onerror="this.src = './assets/img/system/defaultimgsq.webp'" loading="lazy">
                         </div>
                         Imagen de perfil:
                         <input type="file" name="img-profile" id="img-profile" class="form-control" onchange="handleFileImage(this.files, 'img-preview')">
                         <br>
                         <div class="ribon"> 
-                            <input type="hidden" name="actual_username" id="actual_username" value="<?php echo $user['username']; ?>">   
-                            <input type="text" class="form-control" name="username" id="username" value="<?php echo $user['username']; ?>" onblur="checkExist('username','username','<?php echo $user['username']; ?>')">
+                            <input type="hidden" name="actual_username" id="actual_username" value="<?php echo e($user['username']); ?>">   
+                            <input type="text" class="form-control" name="username" id="username" value="<?php echo e($user['username']); ?>" onblur="checkExist('username','username',<?php echo jsArg($user['username']); ?>)">
                         </div>
                     </div>
 
@@ -86,25 +86,25 @@
                         <div class="info d-flex flex-column gap-3">
                             <div>
                                 <strong>Cumpleaños</strong>
-                                <p><input class="form-control" type="date" name="birthday" id="birthday" value="<?php echo $user['birthday']; ?>"></p>
+                                <p><input class="form-control" type="date" name="birthday" id="birthday" value="<?php echo e($user['birthday']); ?>"></p>
                             </div>
                             <div>
                                 <strong>Me gusta</strong>
-                                <p><textarea class="form-control" type="input" name="likes" id="likes"><?php echo $user['likes']; ?></textarea></p>
+                                <p><textarea class="form-control" type="input" name="likes" id="likes"><?php echo e($user['likes']); ?></textarea></p>
                             </div>
                             <div>
                                 <strong>No me gusta</strong>
-                                <p><textarea class="form-control" type="input" name="dislikes" id="dislikes"><?php echo $user['dislikes']; ?></textarea></p>
+                                <p><textarea class="form-control" type="input" name="dislikes" id="dislikes"><?php echo e($user['dislikes']); ?></textarea></p>
                             </div>
                         </div>
                         <div class="biography d-flex flex-column gap-3">
                             <div>
                                 <strong>Nombre</strong>
-                                <p><input class="form-control" type="text" name="name" id="name" value="<?php echo $user['name']; ?>"></p>
+                                <p><input class="form-control" type="text" name="name" id="name" value="<?php echo e($user['name']); ?>"></p>
                             </div>
                             <div>
                                 <strong>Biografía</strong>
-                                <p><textarea class="form-control" name="biography" id="biography" cols="30" rows="5"><?php echo $user['biography']; ?></textarea></p>
+                                <p><textarea class="form-control" name="biography" id="biography" cols="30" rows="5"><?php echo e($user['biography']); ?></textarea></p>
                             </div>
                         </div>
                     </div>

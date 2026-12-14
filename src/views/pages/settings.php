@@ -15,7 +15,7 @@
                     <div class="d-flex flex-column gap-3">
                         <div>
                             <h6>Email:</h6>
-                             <div id="view-email" class="d-flex gap-2 align-items-center"><span><?php echo $user['email']; ?></span> <!--<span class="yellow-card-min">Sin confirmar</span>--></div> 
+                             <div id="view-email" class="d-flex gap-2 align-items-center"><span><?php echo e($user['email']); ?></span> <!--<span class="yellow-card-min">Sin confirmar</span>--></div> 
                         </div>
                         <div>
                             <h6>Contraseña:</h6>
@@ -54,8 +54,8 @@
                         <div>
                             <div>
                                 <strong>Email</strong>
-                                <p><input class="form-control" type="email" name="email" id="email" value="<?php echo $user['email']; ?>" onblur="checkExist('email','email','<?php echo $user['email']; ?>')" required></p>
-                                <input type="hidden" name="actual_email" id="actual_email" value="<?php echo $user['email']; ?>">
+                                <p><input class="form-control" type="email" name="email" id="email" value="<?php echo e($user['email']); ?>" onblur="checkExist('email','email',<?php echo jsArg($user['email']); ?>)" required></p>
+                                <input type="hidden" name="actual_email" id="actual_email" value="<?php echo e($user['email']); ?>">
                             </div>
                             <div class="mb-3">
                                 <label for="pass" class="form-label">Nueva contraseña</label>

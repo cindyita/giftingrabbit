@@ -156,6 +156,7 @@ class PagesController
             $id = $_SESSION['userdata']['id'];
             $user = $db->query("SELECT u.* FROM SYS_USER u WHERE u.id = :id",[":id"=>$id]);
             $user = $user[0] ?? null;
+            unset($user['password']);
             require_once "./src/views/pages/myprofile.php";
         }else{
             header('Location: login');
@@ -172,6 +173,7 @@ class PagesController
             $id = $_SESSION['userdata']['id'];
             $user = $db->query("SELECT * FROM SYS_USER WHERE id = :id",[":id"=>$id]);
             $user = $user[0] ?? null;
+            unset($user['password']);
             require_once "./src/views/pages/settings.php";
         }else{
             header('Location: login');
@@ -184,10 +186,15 @@ class PagesController
     public static function user() {
         self::checkSession();
         $db = new QueryModel();
-        if(!empty($_GET['id'])){
-            $id = $_GET['id'];
+        $id = (int) ($_GET['id'] ?? 0);
+        if($id){
             $user = $db->query("SELECT u.* FROM SYS_USER u WHERE u.id = :id",[":id"=>$id]);
             $user = $user[0] ?? null;
+            if (!$user) {
+                self::error404();
+                return;
+            }
+            unset($user['password'], $user['email']);
             require_once "./src/views/pages/user.php";
         }else{
             header('Location: home');
@@ -198,11 +205,12 @@ class PagesController
      * Shows exchange page
      */
     public static function exchange() {
+        self::checkSession();
         $db = new QueryModel();
-        if(!isset($_GET['id'])){
+        if(empty($_GET['id'])){
             echo "Link inválido";
         }else{
-            $id = $_GET['id'];
+            $id = (int) $_GET['id'];
             $id_user = $_SESSION['userdata']['id'] ?? null;
             $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id AND id_user = :id_user",[":id"=>$id,":id_user"=>$id_user]);
             if($access){

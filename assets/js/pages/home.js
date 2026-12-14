@@ -149,12 +149,12 @@ function updateExchanges() {
 
 function exitExchangeForm(id,text){
     $("#exitExchange_id").val(id);
-    $("#exitExchange_text").html(text);
+    $("#exitExchange_text").text(text);
 }
 
 function deleteExchangeForm(id,text){
     $("#deleteExchange_id").val(id);
-    $("#deleteExchange_text").html(text);
+    $("#deleteExchange_text").text(text);
 }
 
 

@@ -1,6 +1,17 @@
 RewriteEngine On
 
+# Bloquear archivos internos (.git, composer, config de despliegue)
+RewriteRule (^|/)\.git(/|$) - [F,L]
+RewriteRule ^(composer\.(json|lock)|cpanel\.yml|\.timetracker|\.gitignore|README\.md)$ - [F,L]
+RewriteRule ^(vendor|sql)(/|$) - [F,L]
+
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d
 
 RewriteRule ^(.+)$ index.php?page=$1 [QSA,L]
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
