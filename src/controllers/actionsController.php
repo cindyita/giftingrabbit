@@ -2,7 +2,8 @@
 
 require_once "../models/queryModel.php";
 require_once("../../config.php");
-session_start();
+require_once("../resources/security.php");
+startSecureSession();
 
 $action = $_GET['action'] ?? '';
 switch ($action) {
@@ -113,56 +114,187 @@ switch ($action) {
 }
 
 function getData(){
-    return isset($_POST) ? $_POST : '';
+    return $_POST ?? [];
+}
+
+/*-------- Helpers de seguridad --------*/
+
+function currentUserId(){
+    if (isset($_SESSION['status_login'], $_SESSION['userdata']['id'])) {
+        return (int) $_SESSION['userdata']['id'];
+    }
+    return 0;
+}
+
+/** Corta la petición con 5 si no hay sesión iniciada. */
+function requireLogin(){
+    $id = currentUserId();
+    if (!$id) {
+        echo 5;
+        exit;
+    }
+    return $id;
+}
+
+function postInt($data, $key){
+    return (int) ($data[$key] ?? 0);
+}
+
+/** Rol del usuario en el intercambio: 1 admin, 0 participante, null si no pertenece. */
+function exchangeRole($db, $id_exchange, $id_user){
+    $r = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id_exchange AND id_user = :id_user", [':id_exchange' => $id_exchange, ':id_user' => $id_user]);
+    return isset($r[0]['role']) ? (int) $r[0]['role'] : null;
+}
+
+/** Corta la petición con 6 si el usuario no pertenece al intercambio. */
+function requireMember($db, $id_exchange, $id_user){
+    if (exchangeRole($db, $id_exchange, $id_user) === null) {
+        echo 6;
+        exit;
+    }
+}
+
+/** Corta la petición con 6 si el usuario no es admin del intercambio. */
+function requireExchangeAdmin($db, $id_exchange, $id_user){
+    if (exchangeRole($db, $id_exchange, $id_user) !== 1) {
+        echo 6;
+        exit;
+    }
+}
+
+function verifyRecaptcha($data){
+    $response = $data['g-recaptcha-response'] ?? '';
+    if (!is_string($response) || $response === '') {
+        return false;
+    }
+    $url = 'https://www.google.com/recaptcha/api/siteverify?' . http_build_query([
+        'secret' => RECAPTCHA_SECRET,
+        'response' => $response,
+        'remoteip' => $_SERVER['REMOTE_ADDR'] ?? '',
+    ]);
+    $result = @file_get_contents($url);
+    $json = $result ? json_decode($result) : null;
+    return !empty($json->success);
+}
+
+/*-------- Contraseñas --------*/
+
+/** Misma regla que el formulario: mínimo 6 caracteres, con letras y números. */
+function validPassword($pass){
+    return is_string($pass) && strlen($pass) >= 6 && preg_match('/[a-zA-Z]/', $pass) && preg_match('/\d/', $pass);
+}
+
+/** Acepta hashes nuevos (password_hash) y los md5 viejos. */
+function verifyPassword($plain, $stored){
+    if (!is_string($plain) || !is_string($stored) || $stored === '') {
+        return false;
+    }
+    if (str_starts_with($stored, '$')) {
+        return password_verify($plain, $stored);
+    }
+    return hash_equals(strtolower($stored), md5($plain));
+}
+
+/**
+ * La columna SYS_USER.password debe tener al menos 60 caracteres para guardar password_hash().
+ * Mientras no se corra la migración (sql/security_migration.sql) se sigue guardando md5
+ * para no truncar contraseñas y dejar a usuarios sin acceso.
+ */
+function passwordColumnReady($db){
+    static $ready = null;
+    if ($ready === null) {
+        $r = $db->query("SELECT CHARACTER_MAXIMUM_LENGTH AS len FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'SYS_USER' AND COLUMN_NAME = 'password'");
+        $ready = isset($r[0]['len']) && (int) $r[0]['len'] >= 60;
+        if (!$ready) {
+            error_log('SYS_USER.password es menor a 60 caracteres: corre sql/security_migration.sql para usar password_hash().');
+        }
+    }
+    return $ready;
+}
+
+function hashPassword($db, $plain){
+    return passwordColumnReady($db) ? password_hash($plain, PASSWORD_DEFAULT) : md5($plain);
+}
+
+function passwordNeedsUpgrade($db, $stored){
+    if (!passwordColumnReady($db)) {
+        return false;
+    }
+    return !str_starts_with((string) $stored, '$') || password_needs_rehash($stored, PASSWORD_DEFAULT);
+}
+
+/*-------- Archivos --------*/
+
+/**
+ * Sube una imagen validando su contenido real (no solo la extensión) y un tamaño máximo de 5 MB.
+ * Devuelve el nombre final del archivo o null si no es válida.
+ */
+function uploadImage($file, $directory, $baseName){
+    if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
+        return null;
+    }
+    if (($file['size'] ?? 0) > 5 * 1024 * 1024) {
+        return null;
+    }
+    $info = @getimagesize($file['tmp_name']);
+    $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'];
+    if (!$info || !isset($types[$info[2]])) {
+        return null;
+    }
+    $fileName = $baseName . '.' . $types[$info[2]];
+    if (!move_uploaded_file($file['tmp_name'], $directory . $fileName)) {
+        return null;
+    }
+    return $fileName;
 }
 
 function login(){
     $data = getData();
 
     try{
-        /*-ReCaptcha----------*/
-        $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
-        $recaptcha_secret = RECAPTCHA_SECRET; 
-        $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
-        $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
-        $recaptcha = json_decode($recaptcha); 
-
-        if(isset($recaptcha->success) && $recaptcha->success == true){
-
-            $db = new QueryModel();
-            $username = $data['username'];
-            
-            $user = $db->query("SELECT u.*, r.name as rolname, r.status as rolstatus FROM SYS_USER u JOIN SYS_ROL r ON u.id_rol = r.id WHERE username = :username OR email = :username", [':username' => $username]);
-            $user = $user[0] ?? null;
-
-            if ($user && isset($user['password']) && $user['password'] == md5($data['pass'] ?? '')) {
-
-                foreach ($user as $key => $value) {
-                    if($key != "password"){
-                        $_SESSION['userdata'][$key] = $value;
-                    }
-                }
-                $_SESSION['status_login'] = 1;
-
-                echo 1;
-            } else {
-                echo 0;
-            }
-        /*-------*/
-        } else {
+        if (!verifyRecaptcha($data)) {
             echo 2;
+            return;
         }
-        
-    }catch(exception $e){
-        echo json_encode('error: '.$e->getMessage());
+
+        $db = new QueryModel();
+        $username = trim($data['username'] ?? '');
+        $pass = $data['pass'] ?? '';
+
+        $user = $db->query("SELECT u.*, r.name as rolname, r.status as rolstatus FROM SYS_USER u JOIN SYS_ROL r ON u.id_rol = r.id WHERE username = :username OR email = :username", [':username' => $username]);
+        $user = $user[0] ?? null;
+
+        if ($username !== '' && $user && verifyPassword($pass, $user['password'] ?? '')) {
+
+            if (passwordNeedsUpgrade($db, $user['password'])) {
+                $db->update('SYS_USER', ['password' => hashPassword($db, $pass)], 'id = :w_id', [':w_id' => $user['id']]);
+            }
+
+            session_regenerate_id(true);
+            $_SESSION['userdata'] = [];
+            foreach ($user as $key => $value) {
+                if($key != "password"){
+                    $_SESSION['userdata'][$key] = $value;
+                }
+            }
+            $_SESSION['status_login'] = 1;
+
+            echo 1;
+        } else {
+            echo 0;
+        }
+
+    }catch(Exception $e){
+        error_log('login: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 function checkusername(){
     $db = new QueryModel();
     $data = getData();
-    $username = $data['input'] ?? '';
-    $value = $db->selectUnique("SYS_USER", "username = '".$username."'","username");
+    $username = trim($data['input'] ?? '');
+    $value = $db->selectUnique("SYS_USER", "username = :w_username", [':w_username' => $username], "username");
     if($value){
         echo 1;
     }else{
@@ -173,21 +305,14 @@ function checkusername(){
 function checkemail(){
     $db = new QueryModel();
     $data = getData();
-    $email = $data['input'] ?? '';
+    $email = trim($data['input'] ?? '');
 
     if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
         echo 2;
         die();
     }
 
-    // Se ha comentado porque daba error con emails privados
-    // list($user, $domain) = explode('@', $email);
-    // if(!checkdnsrr($domain, 'MX')){
-    //     echo 2;
-    //     die();
-    // }
-
-    $value = $db->selectUnique("SYS_USER", "email = '".$email."'","email");
+    $value = $db->selectUnique("SYS_USER", "email = :w_email", [':w_email' => $email], "email");
     if($value){
         echo 1;
     }else{
@@ -198,153 +323,160 @@ function checkemail(){
 function signup() {
     $data = getData();
     try {
-        /*-ReCaptcha----------*/
-        $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
-        $recaptcha_secret = RECAPTCHA_SECRET; 
-        $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
-        $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
-        $recaptcha = json_decode($recaptcha); 
-
-        if(isset($recaptcha->success) && $recaptcha->success == true){
-
-            date_default_timezone_set('UTC');
-
-            $db = new QueryModel();
-            $pass = md5($data['pass']);
-            $insertData = [
-                'email' => $data['email'],
-                'username' => $data['username'],
-                'name' => $data['name'],
-                'password' => $pass,
-                'timezone'=> $data['timezone'],
-                'timestamp_create'=>date('Y-m-d H:i:s')
-            ];
-
-            $register = $db->insert('SYS_USER', $insertData);
-
-            if($register){
-                require_once("../resources/email.php");
-
-                sendEmailSMTP('admin@giftingrabbit.theblux.com', 'Gifting Rabbit', $data['email'], $data['name'], "Gracias por tu registro en GiftingRabbit", "Ha habido un error", ["host" => HOST_EMAIL, "username" => CONTACT_EMAIL, "password" => PASSWORD_EMAIL, "port" => PORT_EMAIL], ['title' => 'Gracias por tu registro en GiftingRabbit', 'content' => $data['username'].', gracias por registrarte en la página, esperamos que la pases bien haciendo intercambios con tus seres queridos. Recuerda que aún estamos en fase de desarrollo y pruebas, así que, pásate de vez en cuando para ver las novedades de la página y si tienes algún problema con tu cuenta envíanos un correo electrónico.']);
-            }
-            echo json_encode($register);
-            
-        } else {
+        if (!verifyRecaptcha($data)) {
             echo 6;
+            return;
         }
 
+        $email = trim($data['email'] ?? '');
+        $username = trim($data['username'] ?? '');
+        $name = trim($data['name'] ?? '');
+        $pass = $data['pass'] ?? '';
+
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || $username === '' || preg_match('/\s/', $username) || !validPassword($pass)) {
+            echo json_encode(0);
+            return;
+        }
+
+        $db = new QueryModel();
+
+        $exists = $db->query("SELECT id FROM SYS_USER WHERE username = :username OR email = :email", [':username' => $username, ':email' => $email]);
+        if ($exists) {
+            echo json_encode(0);
+            return;
+        }
+
+        $insertData = [
+            'email' => $email,
+            'username' => $username,
+            'name' => $name,
+            'password' => hashPassword($db, $pass),
+            'timezone'=> $data['timezone'] ?? '',
+            'timestamp_create'=> timestamp()
+        ];
+
+        $register = $db->insert('SYS_USER', $insertData);
+
+        if($register){
+            require_once("../resources/email.php");
+
+            sendEmailSMTP('admin@giftingrabbit.theblux.com', 'Gifting Rabbit', $email, $name, "Gracias por tu registro en GiftingRabbit", "Ha habido un error", ["host" => HOST_EMAIL, "username" => CONTACT_EMAIL, "password" => PASSWORD_EMAIL, "port" => PORT_EMAIL], ['title' => 'Gracias por tu registro en GiftingRabbit', 'content' => e($username).', gracias por registrarte en la página, esperamos que la pases bien haciendo intercambios con tus seres queridos. Recuerda que aún estamos en fase de desarrollo y pruebas, así que, pásate de vez en cuando para ver las novedades de la página y si tienes algún problema con tu cuenta envíanos un correo electrónico.']);
+        }
+        echo json_encode($register);
 
     } catch (Exception $e) {
-        echo json_encode('error: '.$e->getMessage());
+        error_log('signup: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 function forgotPassword(){
     $data = getData();
     try {
-        /*-ReCaptcha----------*/
-        $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
-        $recaptcha_secret = RECAPTCHA_SECRET; 
-        $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
-        $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
-        $recaptcha = json_decode($recaptcha); 
-
-        if(isset($recaptcha->success) && $recaptcha->success == true){
-
-            $db = new QueryModel();
-            $usernamemail = $data['usernamemail'];
-
-            $account = $db->query("SELECT id,username,email 
-                FROM SYS_USER 
-                WHERE username = :usernamemail OR email = :usernamemail", [":usernamemail" => $usernamemail]);
-
-            $send = 0;
-            if (!empty($account)) {
-
-                date_default_timezone_set('UTC');
-
-                $token = bin2hex(random_bytes(32)) . md5($account[0]['email'].date("Y-m-d H:i:s"));
-                $hashedToken = md5($token);
-
-                $expFormat = mktime(date("H"), date("i"), date("s"), date("m") ,date("d")+1, date("Y"));
-                
-                $reg = $db->insert('REG_TOKENS', ['token' => $hashedToken,'id_user'=>$account[0]['id'],'timestamp_create'=>date('Y-m-d H:i:s'),'expiration_date'=>date("Y-m-d H:i:s",$expFormat)]);
-
-                if($reg){
-                    require_once("../resources/email.php");
-
-                    $content = "<strong>Haz click aquí para recuperar tu contraseña:</strong><br>
-                    <form method='get' action='".MAINURL."/recoverpass'>
-                    <input type='hidden' name='token' value='".$token."'>
-                    <button style='background-color: #fff5eb;border-radius: 1.5rem;padding: 10px 15px;border:2px solid #FF8211;z-index: 0;font-weight: 600;font-size: 14pt;color: #FF8211;transition: 0.3s ease;cursor: pointer;' type='submit'>Recuperar contraseña</button>
-                    </form>";
-
-                    $send = sendEmailSMTP('admin@giftingrabbit.theblux.com', 'Gifting Rabbit', $account[0]['email'], $account[0]['username'], "Recuperación de contraseña", "Ha habido un error", ["host" => HOST_EMAIL, "username" => CONTACT_EMAIL, "password" => PASSWORD_EMAIL, "port" => PORT_EMAIL], ['title' => 'Recuperar contraseña de la cuenta: ' . $account[0]['username'], 'content' => $content]);
-
-                }
-
-                echo json_encode($send);
-            } else {
-                echo 9;
-            }
-
-        } else {
+        if (!verifyRecaptcha($data)) {
             echo 6;
+            return;
         }
 
+        $db = new QueryModel();
+        $usernamemail = trim($data['usernamemail'] ?? '');
+
+        $account = $db->query("SELECT id,username,email
+            FROM SYS_USER
+            WHERE username = :usernamemail OR email = :usernamemail", [":usernamemail" => $usernamemail]);
+
+        $send = 0;
+        if (!empty($account)) {
+
+            // Invalida tokens anteriores del usuario
+            $db->query("DELETE FROM REG_TOKENS WHERE id_user = :id_user", [':id_user' => $account[0]['id']]);
+
+            $token = bin2hex(random_bytes(32));
+            $hashedToken = md5($token);
+
+            $reg = $db->insert('REG_TOKENS', ['token' => $hashedToken,'id_user'=>$account[0]['id'],'timestamp_create'=>timestamp(),'expiration_date'=>gmdate("Y-m-d H:i:s", time() + 3600)]);
+
+            if($reg){
+                require_once("../resources/email.php");
+
+                $content = "<strong>Haz click aquí para recuperar tu contraseña (el enlace vence en 1 hora):</strong><br>
+                <form method='get' action='".MAINURL."/recoverpass'>
+                <input type='hidden' name='token' value='".$token."'>
+                <button style='background-color: #fff5eb;border-radius: 1.5rem;padding: 10px 15px;border:2px solid #FF8211;z-index: 0;font-weight: 600;font-size: 14pt;color: #FF8211;transition: 0.3s ease;cursor: pointer;' type='submit'>Recuperar contraseña</button>
+                </form>";
+
+                $send = sendEmailSMTP('admin@giftingrabbit.theblux.com', 'Gifting Rabbit', $account[0]['email'], $account[0]['username'], "Recuperación de contraseña", "Ha habido un error", ["host" => HOST_EMAIL, "username" => CONTACT_EMAIL, "password" => PASSWORD_EMAIL, "port" => PORT_EMAIL], ['title' => 'Recuperar contraseña de la cuenta: ' . e($account[0]['username']), 'content' => $content]);
+            }
+
+            echo json_encode($send);
+        } else {
+            echo 9;
+        }
 
     } catch (Exception $e) {
-        echo json_encode('error: '.$e->getMessage());
+        error_log('forgotPassword: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 function recoverPass(){
     $data = getData();
     try {
-        /*-ReCaptcha----------*/
-        $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
-        $recaptcha_secret = RECAPTCHA_SECRET; 
-        $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
-        $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
-        $recaptcha = json_decode($recaptcha); 
-
-        if(isset($recaptcha->success) && $recaptcha->success == true){
-
-            $db = new QueryModel();
-            $newpass = $data['pass'];
-            $id_user = $data['id_user'];
-
-            $reg = $db->update('SYS_USER', ['password' => md5($newpass)],"id = ". $id_user);
-            $del = $db->query("DELETE FROM REG_TOKENS WHERE token = :token", [":token"=>md5($data['token'])]);
-
-            echo json_encode($reg);
-
-        } else {
+        if (!verifyRecaptcha($data)) {
             echo 6;
+            return;
         }
 
+        $token = $data['token'] ?? '';
+        $newpass = $data['pass'] ?? '';
+
+        if (!is_string($token) || $token === '' || !validPassword($newpass)) {
+            echo 0;
+            return;
+        }
+
+        $db = new QueryModel();
+
+        // El usuario sale del token, nunca del formulario
+        $tokens = $db->query("SELECT id_user FROM REG_TOKENS WHERE token = :token AND expiration_date >= :now", [':token' => md5($token), ':now' => timestamp()]);
+
+        if (!$tokens) {
+            echo 0;
+            return;
+        }
+
+        $id_user = (int) $tokens[0]['id_user'];
+
+        $reg = $db->update('SYS_USER', ['password' => hashPassword($db, $newpass)], "id = :w_id", [':w_id' => $id_user]);
+        $db->query("DELETE FROM REG_TOKENS WHERE id_user = :id_user", [":id_user" => $id_user]);
+
+        echo json_encode($reg);
 
     } catch (Exception $e) {
-        echo json_encode('error: '.$e->getMessage());
+        error_log('recoverPass: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 function saveprofile(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
 
     // Profile image
     $newimgprofile = null;
-    if (isset($_FILES['img-profile'])) {
+    if (isset($_FILES['img-profile']) && !empty($_FILES['img-profile']['name'])) {
         $uploadDirectory = '../../assets/img/user/img-profile/';
-        $profileFileName = $_SESSION['userdata']['id'] . '.' . strtolower(pathinfo($_FILES['img-profile']['name'], PATHINFO_EXTENSION));
+        $oldImg = $_SESSION['userdata']['img_profile'] ?? '';
 
-        if (file_exists($uploadDirectory . $profileFileName)) {
-            unlink($uploadDirectory . $profileFileName);
+        $newimgprofile = uploadImage($_FILES['img-profile'], $uploadDirectory, (string) $id_user);
+
+        if ($newimgprofile) {
+            if ($oldImg && $oldImg !== $newimgprofile) {
+                deleteFile($uploadDirectory . $oldImg);
+            }
+            $_SESSION['userdata']['img_profile'] = $newimgprofile;
         }
-
-        $newimgprofile = uploadFile($_FILES['img-profile'], $uploadDirectory, $profileFileName);
-        $_SESSION['userdata']['img_profile'] = $profileFileName;
     }
 
     // Update data
@@ -352,40 +484,36 @@ function saveprofile(){
         'biography' => $data['biography'] ?? ''
     ];
 
-    if (!empty($data['name'])) {
-        $updateData['name'] = $data['name'];
-    }
-    if (!empty($data['likes'])) {
-        $updateData['likes'] = $data['likes'];
-    }
-    if (!empty($data['dislikes'])) {
-        $updateData['dislikes'] = $data['dislikes'];
-    }
-    if (!empty($data['birthday'])) {
-        $updateData['birthday'] = $data['birthday'];
+    foreach (['name', 'likes', 'dislikes', 'birthday'] as $field) {
+        if (!empty($data[$field])) {
+            $updateData[$field] = $data[$field];
+        }
     }
     if ($newimgprofile) {
-        $updateData['img_profile'] = $profileFileName;
+        $updateData['img_profile'] = $newimgprofile;
     }
 
     try {
-        $register = $db->update('SYS_USER', $updateData, 'id =' . $_SESSION['userdata']['id']);
+        $register = $db->update('SYS_USER', $updateData, 'id = :w_id', [':w_id' => $id_user]);
         echo json_encode($register);
     } catch (Exception $e) {
-        echo json_encode('error: ' . $e->getMessage());
+        error_log('saveprofile: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
-
-
 function updateProfile() {
+    $id = requireLogin();
     $response = array();
 
     $db = new QueryModel();
-    $id = $_SESSION['userdata']['id'];
-    $user = $db->query("SELECT u.*, r.name AS rol FROM SYS_USER u 
+    $user = $db->query("SELECT u.*, r.name AS rol FROM SYS_USER u
     LEFT JOIN SYS_ROL r ON u.id_rol = r.id WHERE u.id = :id", [":id" => $id]);
     $user = $user[0] ?? null;
+
+    if ($user) {
+        unset($user['password']);
+    }
 
     $response['user'] = $user;
 
@@ -393,16 +521,31 @@ function updateProfile() {
 }
 
 function saveSettings(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
     $updateData = [];
 
     if (!empty($data['email'])) {
-        $updateData['email'] = $data['email'];
+        $email = trim($data['email']);
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            echo 2;
+            return;
+        }
+        $taken = $db->query("SELECT id FROM SYS_USER WHERE email = :email AND id <> :id", [':email' => $email, ':id' => $id_user]);
+        if ($taken) {
+            echo 0;
+            return;
+        }
+        $updateData['email'] = $email;
     }
 
     if (!empty($data['pass'])) {
-        $updateData['password'] = md5($data['pass']);
+        if (!validPassword($data['pass'])) {
+            echo 0;
+            return;
+        }
+        $updateData['password'] = hashPassword($db, $data['pass']);
     }
 
     if (empty($updateData)) {
@@ -411,28 +554,24 @@ function saveSettings(){
     }
 
     try {
-        $register = $db->update('SYS_USER', $updateData, 'id =' . $_SESSION['userdata']['id']);
+        $register = $db->update('SYS_USER', $updateData, 'id = :w_id', [':w_id' => $id_user]);
+        if ($register && isset($updateData['email'])) {
+            $_SESSION['userdata']['email'] = $updateData['email'];
+        }
         echo json_encode($register);
     } catch (Exception $e) {
-        echo json_encode('error: ' . $e->getMessage());
+        error_log('saveSettings: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 function deleteAccount(){
+    $id_user = requireLogin();
     $data = getData();
 
-    /*-ReCaptcha----------*/
-    $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
-    $recaptcha_secret = RECAPTCHA_SECRET; 
-    $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
-    $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
-    $recaptcha = json_decode($recaptcha);
-
-    if (isset($recaptcha->success) && $recaptcha->success == true) {
+    if (verifyRecaptcha($data)) {
 
         $db = new QueryModel();
-
-        $id_user = $_SESSION['userdata']['id'];
 
         $query = $db->query('SELECT role FROM REL_USER_EXCHANGE WHERE id_user = :id_user AND role = 1', [':id_user'=>$id_user]);
 
@@ -444,8 +583,13 @@ function deleteAccount(){
             $delete = $db->query('DELETE FROM REL_USER_EXCHANGE WHERE id_user = :id_user', [':id_user'=>$id_user]);
             $delete = $db->query('DELETE FROM SYS_USER WHERE id = :id_user', [':id_user'=>$id_user]);
 
+            if ($delete) {
+                $_SESSION = [];
+                session_destroy();
+            }
+
             echo json_encode($delete);
-            
+
         }else{
             echo 10;
         }
@@ -455,33 +599,22 @@ function deleteAccount(){
     }
 }
 
-
 function sendContactForm(){
     $data = getData();
 
-    /*-ReCaptcha----------*/
-    $recaptcha_url = 'https://www.google.com/recaptcha/api/siteverify'; 
-    $recaptcha_secret = RECAPTCHA_SECRET; 
-    $recaptcha_response = $data['g-recaptcha-response'] ?? ''; 
-    $recaptcha = file_get_contents($recaptcha_url . '?secret=' . $recaptcha_secret . '&response=' . $recaptcha_response); 
-    $recaptcha = json_decode($recaptcha);
-
-    if (isset($recaptcha->success) && $recaptcha->success == true) {
-
-        $db = new QueryModel();
+    if (verifyRecaptcha($data)) {
 
         require("../resources/email.php");
 
         $para = CONTACT_EMAIL;
-        $asunto = "New " . $data['subject'] . " From: " . $data['name'];
-        $user = "";
+        $subject = str_replace(["\r", "\n"], ' ', (string) ($data['subject'] ?? ''));
+        $name = str_replace(["\r", "\n"], ' ', (string) ($data['name'] ?? ''));
+        $user = currentUserId() ?: '';
 
-        if (isset($_SESSION['status_login_pricture'])) {
-            $user = $_SESSION['userdata']['id'];
-        }
-        $mensaje = "<strong>New contact form message</strong><br><br> User id: " . $user . "<br> Email: " . $data['email'] . "<br> Message:<br> " . $data['comment'];
+        $mensaje = "<strong>New contact form message</strong><br><br> User id: " . e($user) . "<br> Email: " . e($data['email'] ?? '') . "<br> Message:<br> " . nl2br(e($data['comment'] ?? ''));
 
-        sendEmailSMTP($para, $data['name'], $para, "pricture admin", $data['subject'], $mensaje, ["host" => HOST_EMAIL, "username" => CONTACT_EMAIL, "password" => PASSWORD_EMAIL, "port" => PORT_EMAIL]);
+        $send = sendEmailSMTP($para, $name, $para, "pricture admin", $subject, $mensaje, ["host" => HOST_EMAIL, "username" => CONTACT_EMAIL, "password" => PASSWORD_EMAIL, "port" => PORT_EMAIL]);
+        echo json_encode($send);
     }else{
         echo 6;
     }
@@ -489,63 +622,61 @@ function sendContactForm(){
 }
 
 function createExchange(){
+    $id_user = requireLogin();
     $data = getData();
-    $id_user = $_SESSION['userdata']['id'];
+    $db = new QueryModel();
 
     $newFileName = null;
-    if (isset($_FILES['img']) && $_FILES['img']['name']) {
-        $uploadDirectory = '../../assets/img/exchanges/';
-        $newFileName = "gr" . $id_user . datetime() . '.' . strtolower(pathinfo($_FILES['img']['name'], PATHINFO_EXTENSION));
-
-        if (file_exists($uploadDirectory . $newFileName)) {
-            unlink($uploadDirectory . $newFileName);
-        }
-
-        $img = uploadFile($_FILES['img'], $uploadDirectory, $newFileName);
+    if (isset($_FILES['img']) && !empty($_FILES['img']['name'])) {
+        $newFileName = uploadImage($_FILES['img'], '../../assets/img/exchanges/', "gr" . $id_user . datetime());
     }
 
-    $db = new QueryModel();
     $insertData = [
-        'name' => $data['name'],
-        'about' => $data['about'],
-        'rules' => $data['rules'],
-        'type_gift' => $data['type_gift'],
-        'main_question' => $data['main_question'],
-        'min_price' => $data['min_price'],
-        'max_price' => $data['max_price'],
+        'name' => $data['name'] ?? '',
+        'about' => $data['about'] ?? '',
+        'rules' => $data['rules'] ?? '',
+        'type_gift' => $data['type_gift'] ?? '',
+        'main_question' => $data['main_question'] ?? '',
+        'min_price' => $data['min_price'] ?? null,
+        'max_price' => $data['max_price'] ?? null,
         'img' => $newFileName,
         'id_user'=>$id_user,
-        'event_date' => $data['event_date'],
+        'event_date' => $data['event_date'] ?? null,
         'timestamp_create'=>timestamp()
     ];
 
     $res1 = $db->insert('REG_EXCHANGES', $insertData);
-    $lastid = $db->lastid('REG_EXCHANGES');
+    $lastid = $db->lastid();
+
+    if (!$res1 || !$lastid) {
+        echo json_encode("Error");
+        return;
+    }
 
     $code = generateShortCode($lastid);
 
-    $res2 = $db->update('REG_EXCHANGES', ['code' => $code], 'id = ' . $lastid);
+    $res2 = $db->update('REG_EXCHANGES', ['code' => $code], 'id = :w_id', [':w_id' => $lastid]);
 
-    if($res1 && $res2){
+    if($res2){
         $res = $db->insert('REL_USER_EXCHANGE', ['id_exchange'=>$lastid,'id_user'=>$id_user,'role'=>1]);
         echo json_encode($res);
     }else{
         echo json_encode("Error");
     }
-    
+
 }
 
 function joinExchange(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
-    $id_user = $_SESSION['userdata']['id'];
 
-    $query = $db->query('SELECT id,drawn_on,entrance_lock FROM REG_EXCHANGES WHERE code = :code', ['code' =>$data['code']]);
+    $query = $db->query('SELECT id,drawn_on,entrance_lock FROM REG_EXCHANGES WHERE code = :code', [':code' => (string) ($data['code'] ?? '')]);
     if($query){
         if(!$query[0]['drawn_on']){
 
             if (!$query[0]['entrance_lock']) {
-                $reg = $db->select('REL_USER_EXCHANGE', 'id_exchange = ' . $query[0]['id'] . ' AND id_user = ' . $id_user);
+                $reg = $db->select('REL_USER_EXCHANGE', 'id_exchange = :w_ex AND id_user = :w_user', [':w_ex' => $query[0]['id'], ':w_user' => $id_user]);
                 if (!$reg) {
                     $res = $db->insert('REL_USER_EXCHANGE', ['id_exchange' => $query[0]['id'], 'id_user' => $id_user, 'role' => 0]);
                     echo json_encode($res);
@@ -559,17 +690,18 @@ function joinExchange(){
         }else{
             echo 9;
         }
-        
-        
+
+
     }else{
         echo 3;
     }
-    
+
 }
 
 function updateFeedExchanges(){
+    $id_user = requireLogin();
     $db = new QueryModel();
-    $exchanges_user = $db->query("SELECT e.*,r.* FROM REL_USER_EXCHANGE r JOIN VIEW_EXCHANGES e ON r.id_exchange = e.id WHERE r.id_user = :id_user",[":id_user"=>$_SESSION['userdata']['id']]);
+    $exchanges_user = $db->query("SELECT e.*,r.* FROM REL_USER_EXCHANGE r JOIN VIEW_EXCHANGES e ON r.id_exchange = e.id WHERE r.id_user = :id_user",[":id_user"=>$id_user]);
     $html = "";
     foreach ($exchanges_user as $value) {
         $crown = '';
@@ -591,15 +723,15 @@ function updateFeedExchanges(){
         $html .= '<div class="green-card">
             <div class="head">
                 <div class="img">
-                    <a href="exchange?id='.$value['id'].'">
-                        <img src="./assets/img/exchanges/'.$value['img'].'" alt="img intercambio" onerror="this.src = \'./assets/img/system/defaultimg.webp\'">
+                    <a href="exchange?id='.(int)$value['id'].'">
+                        <img src="./assets/img/exchanges/'.e($value['img']).'" alt="img intercambio" onerror="this.src = \'./assets/img/system/defaultimg.webp\'">
                     </a>
                 </div>
                 <div class="info">
-                    <strong><a href="exchange?id='.$value['id'].'">'.$value['name'].$crown.$drawn.'</a></strong>
-                    <span>Código: '.$value['code'].'</span>
-                    <span class="d-flex gap-2"><span>Usuarios: '.$value['num_members'].'</span><span>Contactos: '.$value['num_contacts'].'</span></span>
-                    <span>Fecha del evento: <span class="dateFormat">'.$value['event_date'].'</span>'.$event_past.'</span>
+                    <strong><a href="exchange?id='.(int)$value['id'].'">'.e($value['name']).$crown.$drawn.'</a></strong>
+                    <span>Código: '.e($value['code']).'</span>
+                    <span class="d-flex gap-2"><span>Usuarios: '.e($value['num_members']).'</span><span>Contactos: '.e($value['num_contacts']).'</span></span>
+                    <span>Fecha del evento: <span class="dateFormat">'.e($value['event_date']).'</span>'.$event_past.'</span>
                 </div>
             </div>
             <div class="options">
@@ -608,13 +740,13 @@ function updateFeedExchanges(){
                         <i class="fa-solid fa-ellipsis-vertical"></i>
                     </a>
                     <ul class="dropdown-menu">
-                        <li><a class="dropdown-item" onclick="copyToClipboard(\''.$value['code'].'\')">Copiar código <i class="fa-solid fa-clipboard"></i></a></li>
-                        <li><a class="dropdown-item" href="exchange?id='.$value['id'].'">Ver intercambio <i class="fa-solid fa-eye"></i></a></li>';
+                        <li><a class="dropdown-item" onclick="copyToClipboard('.jsArg($value['code']).')">Copiar código <i class="fa-solid fa-clipboard"></i></a></li>
+                        <li><a class="dropdown-item" href="exchange?id='.(int)$value['id'].'">Ver intercambio <i class="fa-solid fa-eye"></i></a></li>';
                         if ($value['role'] != 1) {
-                            $html .= '<li><a class="dropdown-item" data-bs-toggle="modal" data-bs-target="#exitExchange" onclick="exitExchangeForm('.$value['id'] . ',\'' . $value['name'].'\')">Salir del intercambio <i class="fa-solid fa-right-from-bracket"></i></a></li>';
+                            $html .= '<li><a class="dropdown-item" data-bs-toggle="modal" data-bs-target="#exitExchange" onclick="exitExchangeForm('.(int)$value['id'] . ',' . jsArg($value['name']).')">Salir del intercambio <i class="fa-solid fa-right-from-bracket"></i></a></li>';
                         } 
                         if ($value['role'] == 1) {
-                            $html .= '<li><a class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#deleteExchange" onclick="deleteExchangeForm(' . $value['id'] . ',\'' . $value['name'] . '\')">Borrar intercambio <i class="fa-solid fa-trash"></i></a></li>';
+                            $html .= '<li><a class="dropdown-item text-danger" data-bs-toggle="modal" data-bs-target="#deleteExchange" onclick="deleteExchangeForm(' . (int)$value['id'] . ',' . jsArg($value['name']) . ')">Borrar intercambio <i class="fa-solid fa-trash"></i></a></li>';
                          } 
                     $html .= '</ul>
                 </div>
@@ -625,77 +757,85 @@ function updateFeedExchanges(){
 }
 
 function exitExchange(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
-    $id_user = $_SESSION['userdata']['id'];
-    $query = $db->delete('REL_USER_EXCHANGE', 'id_exchange = '.$data['id'].' AND id_user = '.$id_user);
+    $query = $db->delete('REL_USER_EXCHANGE', 'id_exchange = :w_ex AND id_user = :w_user AND role = 0', [':w_ex' => postInt($data, 'id'), ':w_user' => $id_user]);
     echo json_encode($query);
 }
 
 function deleteExchange(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
+    $id_exchange = postInt($data, 'id');
 
-    $query = $db->query('SELECT img FROM REG_EXCHANGES WHERE id = :id', [':id'=>$data['id']]);
+    requireExchangeAdmin($db, $id_exchange, $id_user);
+
+    $query = $db->query('SELECT img FROM REG_EXCHANGES WHERE id = :id', [':id'=>$id_exchange]);
     if(!empty($query[0]['img'])){
-        $filePath = '../../assets/img/exchanges/'.$query[0]['img'];
-        deleteFile($filePath);
+        deleteFile('../../assets/img/exchanges/'.$query[0]['img']);
     }
 
-    $query = $db->delete('REL_RESULT_RAFFLE', 'id_exchange = '.$data['id']);
-    $query = $db->delete('REG_WISHGIFTS', 'id_exchange = '.$data['id']);
-    $query = $db->delete('REL_USER_EXCHANGE', 'id_exchange = '.$data['id']);
-    $query = $db->delete('REG_CONTACTS', 'id_exchange = '.$data['id']);
-    $query = $db->delete('REG_COMMENTS', 'id_exchange = '.$data['id']);
-    $query = $db->delete('REG_EXCHANGES', 'id = '.$data['id']);
+    $params = [':w_id' => $id_exchange];
+    $query = $db->delete('REL_RESULT_RAFFLE', 'id_exchange = :w_id', $params);
+    $query = $db->delete('REG_WISHGIFTS', 'id_exchange = :w_id', $params);
+    $query = $db->delete('REL_USER_EXCHANGE', 'id_exchange = :w_id', $params);
+    $query = $db->delete('REG_CONTACTS', 'id_exchange = :w_id', $params);
+    $query = $db->delete('REG_COMMENTS', 'id_exchange = :w_id', $params);
+    $query = $db->delete('REG_EXCHANGES', 'id = :w_id', $params);
     echo json_encode($query);
 }
 
 function kickUserExchange(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
-    $query = $db->delete('REL_USER_EXCHANGE', 'id_exchange = '.$data['id_exchange'].' AND id_user = '.$data['id_user']);
+    $id_exchange = postInt($data, 'id_exchange');
+
+    requireExchangeAdmin($db, $id_exchange, $id_user);
+
+    $query = $db->delete('REL_USER_EXCHANGE', 'id_exchange = :w_ex AND id_user = :w_user AND role = 0', [':w_ex' => $id_exchange, ':w_user' => postInt($data, 'id_user')]);
     echo json_encode($query);
 }
 
 function newCommentPost(){
+    $id_user = requireLogin();
     $data = getData();
-    if (isset($_SESSION['status_login'])) {
-        $id_user = $_SESSION['userdata']['id'];
-        $id_exchange = $data['id_exchange'];
-        $db = new QueryModel();
-        date_default_timezone_set('UTC');
-        try {
-            $data = [
-                'id_user'=> $id_user,
-                'id_exchange' => $id_exchange,
-                'comment' => $data['comment'],
-                'timestamp_create'=>date('Y-m-d H:i:s')
-            ];
-            $register = $db->insert('REG_COMMENTS', $data);
-            echo json_encode($register);
+    $id_exchange = postInt($data, 'id_exchange');
+    $db = new QueryModel();
 
-        } catch (Exception $e) {
-            echo json_encode('error: '.$e->getMessage());
-        }
-    }else{
-        echo 5;
+    requireMember($db, $id_exchange, $id_user);
+
+    try {
+        $insert = [
+            'id_user'=> $id_user,
+            'id_exchange' => $id_exchange,
+            'comment' => $data['comment'] ?? '',
+            'timestamp_create'=>timestamp()
+        ];
+        $register = $db->insert('REG_COMMENTS', $insert);
+        echo json_encode($register);
+
+    } catch (Exception $e) {
+        error_log('newCommentPost: ' . $e->getMessage());
+        echo json_encode('error');
     }
-    
 }
 
 function updateCommentPost(){
+    $id_user = requireLogin();
     $data = getData();
-    $id = $data['id_exchange'];
+    $id = postInt($data, 'id_exchange');
     $db = new QueryModel();
+    requireMember($db, $id, $id_user);
     try {
-        $id_user = $_SESSION['userdata']['id'];
         $comments = $db->query("SELECT c.*, u.username, u.img_profile 
                         FROM REG_COMMENTS c 
                         LEFT JOIN SYS_USER u ON c.id_user = u.id 
                         WHERE c.id_exchange = :id_exchange
                         ORDER BY c.timestamp_create DESC",[":id_exchange"=>$id]);
-        $exchange = $db->query("SELECT id_admin FROM VIEW_EXCHANGES WHERE id = :id",[":id"=>$id])[0];
+        $exchange = $db->query("SELECT id_admin FROM VIEW_EXCHANGES WHERE id = :id",[":id"=>$id])[0] ?? ['id_admin' => null];
         $html = "";
 
         foreach ($comments as $value) {
@@ -703,27 +843,27 @@ function updateCommentPost(){
                     <div class="d-flex gap-2">
                         <div>
                             <div class="img-user">
-                                <a href="user?id='.$value['id_user'].'"><img src="./assets/img/'.($value['img_profile'] ? 'user/img-profile/'.$value['img_profile'] : 'system/defaultprofile.webp').'" alt="image profile" onerror="this.src = \'./assets/img/system/defaultimgsq.webp\'"></a>
+                                <a href="user?id='.(int)$value['id_user'].'"><img src="./assets/img/'.($value['img_profile'] ? 'user/img-profile/'.e($value['img_profile']) : 'system/defaultprofile.webp').'" alt="image profile" onerror="this.src = \'./assets/img/system/defaultimgsq.webp\'"></a>
                             </div>
                         </div>
                         <div class="d-flex flex-column w-100">
                             <div class="d-flex justify-content-between">
                                 <span class="user-name d-flex gap-1 flex-column flex-md-row">
-                                    <a href="user?id='.$value['id_user'].'">'.$value['username'];
+                                    <a href="user?id='.(int)$value['id_user'].'">'.e($value['username']);
                                     if($value['id_user'] == $exchange['id_admin']){
                                         $html .= ' <span class="text-warning"><i class="fa-solid fa-crown"></i></span>';
                                     }
-                                    $html .= '</a> <span class="ms-0 ms-md-2 text-secondary relativedate">'.$value['timestamp_create'].'</span>
+                                    $html .= '</a> <span class="ms-0 ms-md-2 text-secondary relativedate">'.e($value['timestamp_create']).'</span>
                                 </span>
                                 <span>';
                                     if (isset($_SESSION['status_login'])) {
                                         if ($id_user == $value['id_user'] || $_SESSION['userdata']['id_rol'] <= 2 || $id_user == $exchange['id_admin']) {
-                                            $html .= '<a class="text-danger cursor-pointer" data-bs-toggle="modal" data-bs-target="#confirmDeleteComment" onclick="deleteComment('.$value['id_user'] . ',' . $value['id'] . ',' . $id.')"><i class="fa-solid fa-trash"></i></a>';
+                                            $html .= '<a class="text-danger cursor-pointer" data-bs-toggle="modal" data-bs-target="#confirmDeleteComment" onclick="deleteComment('.(int)$value['id_user'] . ',' . (int)$value['id'] . ',' . (int)$id.')"><i class="fa-solid fa-trash"></i></a>';
                                         }
                                     }
                                 $html .= '</span>
                             </div>
-                            <span class="py-2 p-md-2">'.$value['comment'].'</span>
+                            <span class="py-2 p-md-2">'.e($value['comment']).'</span>
                         </div>
                     </div>
 
@@ -732,59 +872,84 @@ function updateCommentPost(){
         echo json_encode($html);
 
     } catch (Exception $e) {
-        echo json_encode('error: '.$e->getMessage());
+        error_log('updateCommentPost: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 
 function deleteCommentPost(){
+    $id_user = requireLogin();
     $data = getData();
-    $id_comm = $data['id_comm'];
-    //$id_usercomm = $data['id_user'];
-    if (isset($_SESSION['status_login'])) {
-
-            $db = new QueryModel();
-            try {
-                $register = $db->delete('REG_COMMENTS', 'id = ' . $id_comm);
-                echo json_encode($register);
-
-            } catch (Exception $e) {
-                echo json_encode('error: ' . $e->getMessage());
-            }
-
-    }else{
-        echo 5;
-    }
-    
-}
-
-function giveAdmin(){
-    $data = getData();
+    $id_comm = postInt($data, 'id_comm');
     $db = new QueryModel();
-    $id_user = $_SESSION['userdata']['id'];
+
     try {
-        $register = $db->update('REL_USER_EXCHANGE', ["role"=>0],"id_exchange = ".$data['id_exchange']." AND id_user = ".$id_user);
-        $register = $db->update('REL_USER_EXCHANGE', ["role"=>1],"id_exchange = ".$data['id_exchange']." AND id_user = ".$data['id_user']);
+        $comment = $db->query("SELECT c.id_user, e.id_admin FROM REG_COMMENTS c JOIN VIEW_EXCHANGES e ON c.id_exchange = e.id WHERE c.id = :id", [':id' => $id_comm]);
+        if (!$comment) {
+            echo 6;
+            return;
+        }
+
+        $isOwner = (int) $comment[0]['id_user'] === $id_user;
+        $isExchangeAdmin = (int) $comment[0]['id_admin'] === $id_user;
+        $isSiteAdmin = isset($_SESSION['userdata']['id_rol']) && (int) $_SESSION['userdata']['id_rol'] <= 2;
+
+        if (!$isOwner && !$isExchangeAdmin && !$isSiteAdmin) {
+            echo 6;
+            return;
+        }
+
+        $register = $db->delete('REG_COMMENTS', 'id = :w_id', [':w_id' => $id_comm]);
         echo json_encode($register);
 
     } catch (Exception $e) {
-        echo json_encode('error: ' . $e->getMessage());
+        error_log('deleteCommentPost: ' . $e->getMessage());
+        echo json_encode('error');
+    }
+}
+
+function giveAdmin(){
+    $id_user = requireLogin();
+    $data = getData();
+    $db = new QueryModel();
+    $id_exchange = postInt($data, 'id_exchange');
+    $new_admin = postInt($data, 'id_user');
+
+    requireExchangeAdmin($db, $id_exchange, $id_user);
+
+    if ($new_admin === $id_user || exchangeRole($db, $id_exchange, $new_admin) === null) {
+        echo 6;
+        return;
+    }
+
+    try {
+        $register = $db->update('REL_USER_EXCHANGE', ["role"=>0], "id_exchange = :w_ex AND id_user = :w_user", [':w_ex' => $id_exchange, ':w_user' => $id_user]);
+        $register = $db->update('REL_USER_EXCHANGE', ["role"=>1], "id_exchange = :w_ex AND id_user = :w_user", [':w_ex' => $id_exchange, ':w_user' => $new_admin]);
+        echo json_encode($register);
+
+    } catch (Exception $e) {
+        error_log('giveAdmin: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 function editExchange(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
-    $id_user = $_SESSION['userdata']['id'];
+    $id_exchange = postInt($data, 'id_exchange');
+
+    requireExchangeAdmin($db, $id_exchange, $id_user);
 
     $insertData = [
-        'name' => $data['name'],
-        'about' => $data['about'],
-        'rules' => $data['rules'],
-        'type_gift' => $data['type_gift'],
-        'min_price' => $data['min_price'],
-        'max_price' => $data['max_price'],
-        'event_date' => $data['event_date'],
+        'name' => $data['name'] ?? '',
+        'about' => $data['about'] ?? '',
+        'rules' => $data['rules'] ?? '',
+        'type_gift' => $data['type_gift'] ?? '',
+        'min_price' => $data['min_price'] ?? null,
+        'max_price' => $data['max_price'] ?? null,
+        'event_date' => $data['event_date'] ?? null,
         'timestamp_update'=>timestamp()
     ];
 
@@ -792,28 +957,20 @@ function editExchange(){
         $insertData['main_question'] = $data['main_question'];
     }
 
-    // 'admin_participates' => $data['admin_participates'],
-    //     'admin_view_raffle' => $data['admin_view_raffle'],
-
-    if (isset($_FILES['img']) && $_FILES['img']['name']) {
+    if (isset($_FILES['img']) && !empty($_FILES['img']['name'])) {
         $uploadDirectory = '../../assets/img/exchanges/';
-        $newFileName = "gr" . $id_user . datetime() . '.' . strtolower(pathinfo($_FILES['img']['name'], PATHINFO_EXTENSION));
+        $newFileName = uploadImage($_FILES['img'], $uploadDirectory, "gr" . $id_user . datetime());
 
-        if (file_exists($uploadDirectory . $newFileName)) {
-            unlink($uploadDirectory . $newFileName);
+        if ($newFileName) {
+            $existimg = $db->query('SELECT img FROM REG_EXCHANGES WHERE id = :id', [':id' => $id_exchange]);
+            if (!empty($existimg[0]['img'])) {
+                deleteFile($uploadDirectory . $existimg[0]['img']);
+            }
+            $insertData['img'] = $newFileName;
         }
-
-        $existimg = $db->query('SELECT img FROM REG_EXCHANGES WHERE id = :id', [':id' => $data['id_exchange']])[0];
-
-        if (file_exists('../../assets/img/exchanges/'.$existimg['img'])) {
-            unlink('../../assets/img/exchanges/'.$existimg['img']);
-        }
-
-        $img = uploadFile($_FILES['img'], $uploadDirectory, $newFileName);
-        $insertData['img'] = $newFileName;
     }
 
-    $res = $db->update('REG_EXCHANGES', $insertData, 'id = ' . $data['id_exchange']);
+    $res = $db->update('REG_EXCHANGES', $insertData, 'id = :w_id', [':w_id' => $id_exchange]);
 
     if($res){
         echo json_encode($res);
@@ -823,20 +980,23 @@ function editExchange(){
 }
 
 function newWantGift(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
-    $id_user = $_SESSION['userdata']['id'];
+    $id_exchange = postInt($data, 'id_exchange');
+
+    requireMember($db, $id_exchange, $id_user);
 
     $insertData = [
-        'id_exchange' => $data['id_exchange'],
+        'id_exchange' => $id_exchange,
         'id_user' => $id_user,
-        'comment' => $data['comment'],
+        'comment' => $data['comment'] ?? '',
         'timestamp_create'=>timestamp()
     ];
 
-    $res = $db->select('REG_WISHGIFTS', 'id_exchange = '. $data['id_exchange'].' AND id_user = '.$id_user);
+    $res = $db->select('REG_WISHGIFTS', 'id_exchange = :w_ex AND id_user = :w_user', [':w_ex' => $id_exchange, ':w_user' => $id_user]);
     if ($res) {
-        $res = $db->update('REG_WISHGIFTS', $insertData,'id = '.$res[0]['id']);
+        $res = $db->update('REG_WISHGIFTS', $insertData, 'id = :w_id', [':w_id' => $res[0]['id']]);
     }else{
         $res = $db->insert('REG_WISHGIFTS', $insertData);
     }
@@ -845,36 +1005,27 @@ function newWantGift(){
 }
 
 function deleteWantGift(){
+    $id_user = requireLogin();
     $data = getData();
-    $id_comm = $data['id_comm'];
-    $id_user = $_SESSION['userdata']['id'];
-    if (isset($_SESSION['status_login'])) {
+    $id_comm = postInt($data, 'id_comm');
+    $db = new QueryModel();
 
-            $db = new QueryModel();
-            try {
-                $register = $db->select('REG_WISHGIFTS', 'id = ' . $id_comm);
-                if(!empty($register) && $register[0]['id_user'] == $id_user){
-                    $register = $db->delete('REG_WISHGIFTS', 'id = ' . $id_comm);
-                    echo json_encode($register);
-                }else{
-                    echo json_encode('Acción no permitida');
-                }
+    try {
+        $register = $db->delete('REG_WISHGIFTS', 'id = :w_id AND id_user = :w_user', [':w_id' => $id_comm, ':w_user' => $id_user]);
+        echo json_encode($register);
 
-            } catch (Exception $e) {
-                echo json_encode('error: ' . $e->getMessage());
-            }
-
-    }else{
-        echo 5;
+    } catch (Exception $e) {
+        error_log('deleteWantGift: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 function updateWantGift(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
-    $id_user = $_SESSION['userdata']['id'];
-    $id = $data['id_exchange'];
-    if (isset($_SESSION['status_login'])) {
+    $id = postInt($data, 'id_exchange');
+    if ($id_user) {
         $wantGiftYou = $db->query("SELECT w.*,u.username,u.img_profile FROM REG_WISHGIFTS w LEFT JOIN SYS_USER u ON w.id_user = u.id WHERE w.id_user = :id_user AND w.id_exchange = :id",[":id_user"=>$id_user,":id"=>$id]);
 
         $html = "";
@@ -884,19 +1035,19 @@ function updateWantGift(){
                     <div class="d-flex gap-2">
                         <div>
                             <div class="img-user">
-                                <a href="user?id='.$wantGiftYou[0]['id_user'].'"><img src="./assets/img/'.($wantGiftYou[0]['img_profile'] ? 'user/img-profile/' . $wantGiftYou[0]['img_profile'] : 'system/defaultimgsq.webp').'" alt="image profile" onerror="this.src = \'./assets/img/system/defaultimgsq.webp\'"></a>
+                                <a href="user?id='.(int)$wantGiftYou[0]['id_user'].'"><img src="./assets/img/'.($wantGiftYou[0]['img_profile'] ? 'user/img-profile/' . e($wantGiftYou[0]['img_profile']) : 'system/defaultimgsq.webp').'" alt="image profile" onerror="this.src = \'./assets/img/system/defaultimgsq.webp\'"></a>
                             </div>
                         </div>
                         <div class="d-flex flex-column w-100">
                             <div class="d-flex justify-content-between">
                                 <span class="user-name d-flex gap-1 flex-column flex-md-row">
-                                    <a href="user?id=1">'.$wantGiftYou[0]['username'].'</a> <span class="ms-0 ms-md-2 text-secondary relativedate">'.$wantGiftYou[0]['timestamp_create'].'</span>
+                                    <a href="user?id='.(int)$wantGiftYou[0]['id_user'].'">'.e($wantGiftYou[0]['username']).'</a> <span class="ms-0 ms-md-2 text-secondary relativedate">'.e($wantGiftYou[0]['timestamp_create']).'</span>
                                 </span>
                                 <span>
-                                    <a class="text-danger cursor-pointer" data-bs-toggle="modal" data-bs-target="#confirmDeleteWantGift" onclick="deleteWantGift('.$wantGiftYou[0]['id'].')"><i class="fa-solid fa-trash"></i></a>
+                                    <a class="text-danger cursor-pointer" data-bs-toggle="modal" data-bs-target="#confirmDeleteWantGift" onclick="deleteWantGift('.(int)$wantGiftYou[0]['id'].')"><i class="fa-solid fa-trash"></i></a>
                                 </span>
                             </div>
-                            <span class="py-2 p-md-2">'.$wantGiftYou[0]['comment'].'</span>
+                            <span class="py-2 p-md-2">'.e($wantGiftYou[0]['comment']).'</span>
                         </div>
                     </div>
                 </div>';
@@ -908,16 +1059,19 @@ function updateWantGift(){
 }
 
 function newContact(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
-    $id_user = $_SESSION['userdata']['id'];
+    $id_exchange = postInt($data, 'id_exchange');
+
+    requireExchangeAdmin($db, $id_exchange, $id_user);
 
     $insertData = [
-        'name' => $data['name'],
-        'email' => $data['email'],
-        'note' => $data['note'],
-        'wantgift' => $data['wantgift'],
-        'id_exchange'=> $data['id_exchange'],
+        'name' => $data['name'] ?? '',
+        'email' => $data['email'] ?? '',
+        'note' => $data['note'] ?? '',
+        'wantgift' => $data['wantgift'] ?? '',
+        'id_exchange'=> $id_exchange,
         'id_user' => $id_user,
         'timestamp_create'=>timestamp()
     ];
@@ -928,27 +1082,30 @@ function newContact(){
 }
 
 function resultContact(){
+    $id_user = requireLogin();
     $data = getData();
     $db = new QueryModel();
-    $id = $data['id'];
-    $id_exchange = $data['id_exchange'];
+    $id = postInt($data, 'id');
+    $id_exchange = postInt($data, 'id_exchange');
+
+    requireExchangeAdmin($db, $id_exchange, $id_user);
 
     $res = $db->query('SELECT r.type_result,
-        CASE 
+        CASE
             WHEN r.type_result = "USER" THEN u.username
             WHEN r.type_result = "CONTACT" THEN c.name
         END AS result_name,
-        CASE 
+        CASE
             WHEN r.type_result = "USER" THEN NULL
             WHEN r.type_result = "CONTACT" THEN c.note
         END AS result_note,
-        CASE 
+        CASE
             WHEN r.type_result = "USER" THEN w.comment
             WHEN r.type_result = "CONTACT" THEN c.wantgift
         END AS result_comment
-     FROM REL_RESULT_RAFFLE r 
-     LEFT JOIN SYS_USER u ON r.id_result = u.id AND r.type_result = "USER" 
-     LEFT JOIN REG_CONTACTS c ON r.id_result = c.id AND r.type_result = "CONTACT" 
+     FROM REL_RESULT_RAFFLE r
+     LEFT JOIN SYS_USER u ON r.id_result = u.id AND r.type_result = "USER"
+     LEFT JOIN REG_CONTACTS c ON r.id_result = c.id AND r.type_result = "CONTACT"
      LEFT JOIN REG_WISHGIFTS w ON r.id_result = w.id_user AND r.type_result = "USER" AND w.id_exchange = :id_exchange
      WHERE r.id_user = :id AND r.type_user = "CONTACT" AND r.id_exchange = :id_exchange',[':id'=>$id,':id_exchange'=> $id_exchange]);
 
@@ -956,101 +1113,112 @@ function resultContact(){
 }
 
 function deleteContact(){
+    $id_user = requireLogin();
     $data = getData();
-    $id_contact = $data['id_contact'];
-    if (isset($_SESSION['status_login'])) {
+    $id_contact = postInt($data, 'id_contact');
+    $db = new QueryModel();
 
-            $db = new QueryModel();
-            try {
-                $register = $db->delete('REG_CONTACTS', 'id = ' . $id_contact);
-                echo json_encode($register);
+    $contact = $db->query('SELECT id_exchange FROM REG_CONTACTS WHERE id = :id', [':id' => $id_contact]);
+    if (!$contact) {
+        echo 6;
+        return;
+    }
 
-            } catch (Exception $e) {
-                echo json_encode('error: ' . $e->getMessage());
-            }
+    requireExchangeAdmin($db, (int) $contact[0]['id_exchange'], $id_user);
 
-    }else{
-        echo 5;
+    try {
+        $register = $db->delete('REG_CONTACTS', 'id = :w_id', [':w_id' => $id_contact]);
+        echo json_encode($register);
+
+    } catch (Exception $e) {
+        error_log('deleteContact: ' . $e->getMessage());
+        echo json_encode('error');
     }
 }
 
 function makeRaffle(){
+    $id_user = requireLogin();
     $data = getData();
-    
-    if (isset($_SESSION['status_login'])) {
+    $id_exchange = postInt($data, 'id_exchange');
+    $db = new QueryModel();
 
-        $id_user = $_SESSION['userdata']['id'];
-        $id_exchange = $data['id_exchange'];
-        $db = new QueryModel();
-        $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id_exchange AND id_user = :id_user",[":id_exchange"=>$id_exchange,":id_user"=>$id_user]);
+    requireExchangeAdmin($db, $id_exchange, $id_user);
 
-        if (($access[0]['role'] ?? null) == 1) {
+    $exchange = $db->select('REG_EXCHANGES', 'id = :w_id', [':w_id' => $id_exchange]);
+    if (!$exchange) {
+        echo 6;
+        return;
+    }
+    if (!empty($exchange[0]['drawn_on'])) {
+        // Ya se hizo el sorteo, no se vuelve a hacer
+        echo 9;
+        return;
+    }
+    $admin_participates = $exchange[0]['admin_participates'];
 
-            $exchange = $db->select('REG_EXCHANGES', 'id = ' . $id_exchange);
-            $admin_participates = $exchange[0]['admin_participates'];
+    if ($admin_participates == 1) {
+        $users = $db->query('SELECT id_user AS id,"USER" AS type FROM REL_USER_EXCHANGE WHERE id_exchange = :id_exchange', [':id_exchange' => $id_exchange]);
+    } else {
+        $users = $db->query('SELECT id_user AS id,"USER" AS type FROM REL_USER_EXCHANGE WHERE id_exchange = :id_exchange AND role = 0', [':id_exchange' => $id_exchange]);
+    }
 
-            if ($admin_participates == 1) {
-                $users = $db->query('SELECT id_user AS id,"USER" AS type FROM REL_USER_EXCHANGE WHERE id_exchange = :id_exchange', [':id_exchange' => $id_exchange]);
-            } else {
-                $users = $db->query('SELECT id_user AS id,"USER" AS type FROM REL_USER_EXCHANGE WHERE id_exchange = :id_exchange AND role = 0', [':id_exchange' => $id_exchange]);
+    $contacts = $db->query('SELECT id,"CONTACT" AS type FROM REG_CONTACTS WHERE id_exchange = :id_exchange', [':id_exchange' => $id_exchange]);
+
+    $participantes = array_merge($users, $contacts);
+
+    if (count($participantes) > 2) {
+
+        $resultRaffle = doRaffle($participantes);
+
+        try {
+            foreach ($resultRaffle as $key => $value) {
+                $insertData = [
+                    'id_exchange'=> $id_exchange,
+                    'id_user' => $value['id'],
+                    'type_user' => $value['type'],
+                    'id_result' => $value['result'],
+                    'type_result' => $value['result_type'],
+                    'timestamp_create' => timestamp()
+                ];
+
+                $db->insert('REL_RESULT_RAFFLE', $insertData);
             }
 
-            $contacts = $db->query('SELECT id,"CONTACT" AS type FROM REG_CONTACTS WHERE id_exchange = :id_exchange', [':id_exchange' => $id_exchange]);
+            $update = $db->update('REG_EXCHANGES', ['drawn_on' => timestamp()], 'id = :w_id', [':w_id' => $id_exchange]);
 
-            if ($contacts) {
-                $participantes = array_merge($users, $contacts);
-            } else {
-                $participantes = $users;
-            }
+            echo json_encode($update);
 
-            if (count($participantes) > 2) {
-
-                $resultRaffle = doRaffle($participantes);
-
-                try {
-                    foreach ($resultRaffle as $key => $value) {
-                        $insertData = [
-                            'id_exchange'=> $id_exchange,
-                            'id_user' => $value['id'],
-                            'type_user' => $value['type'],
-                            'id_result' => $value['result'],
-                            'type_result' => $value['result_type'],
-                            'timestamp_create' => timestamp()
-                        ];
-
-                        $db->insert('REL_RESULT_RAFFLE', $insertData);
-                    }
-
-                    $update = $db->update('REG_EXCHANGES', ['drawn_on' => timestamp()], 'id = ' . $id_exchange);
-
-                    echo json_encode($update);
-
-                } catch (Exception $e) {
-                    echo json_encode('error: ' . $e->getMessage());
-                }
-
-            } else {
-                echo 7;
-            }
-        }else{
-            echo 6;
+        } catch (Exception $e) {
+            error_log('makeRaffle: ' . $e->getMessage());
+            echo json_encode('error');
         }
 
-    }else{
-        echo 5;
+    } else {
+        echo 7;
     }
 }
 
 function viewResultsRaffle(){
+    $id_user = requireLogin();
     $data = getData();
-    $id_exchange = $data['id_exchange'];
+    $id_exchange = postInt($data, 'id_exchange');
     $db = new QueryModel();
+
+    requireExchangeAdmin($db, $id_exchange, $id_user);
+
+    // Solo si el intercambio permite que el admin vea los resultados
+    $exchange = $db->query('SELECT admin_view_raffle FROM REG_EXCHANGES WHERE id = :id', [':id' => $id_exchange]);
+    if (empty($exchange[0]['admin_view_raffle'])) {
+        echo 6;
+        return;
+    }
+
     $resultRaffle = $db->query("SELECT r.id_user,r.id_result,r.type_user,r.type_result,
-                                CASE 
+                                CASE
                                     WHEN r.type_user = 'USER' THEN us.username
                                     WHEN r.type_user = 'CONTACT' THEN co.name
                                 END AS user_name,
-                                CASE 
+                                CASE
                                     WHEN r.type_result = 'USER' THEN u.username
                                     WHEN r.type_result = 'CONTACT' THEN c.name
                                 END AS result_name
@@ -1066,14 +1234,12 @@ function viewResultsRaffle(){
 }
 
 function sendResultsByEmail(){
+    $id_user = requireLogin();
     $data = getData();
-    $id_exchange = $data['id_exchange'];
+    $id_exchange = postInt($data, 'id_exchange');
     $db = new QueryModel();
 
-    $id_user = $_SESSION['userdata']['id'];
-    $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id AND id_user = :id_user",[":id"=>$id_exchange,":id_user"=>$id_user]);
-
-    if (($access[0]['role'] ?? null) == 1) {
+    if (exchangeRole($db, $id_exchange, $id_user) === 1) {
         try {
             $exchange = $db->query('SELECT name,main_question FROM REG_EXCHANGES WHERE id = :id_exchange', [':id_exchange' => $id_exchange]);
 
@@ -1109,15 +1275,15 @@ function sendResultsByEmail(){
 
             require_once("../resources/email.php");
             foreach ($dataRaffle as $value) {
-                $content = "<strong>Te ha tocado regalar a:</strong> " . $value['result_name'] . '<br> <strong>y su respuesta a "' . $exchange[0]['main_question'] . '"<br>fue:</strong> ' . $value['result_comment'] . '<br><br><strong>Notas:</strong> ' . $value['result_note'];
+                $content = "<strong>Te ha tocado regalar a:</strong> " . e($value['result_name']) . '<br> <strong>y su respuesta a "' . e($exchange[0]['main_question']) . '"<br>fue:</strong> ' . nl2br(e($value['result_comment'])) . '<br><br><strong>Notas:</strong> ' . nl2br(e($value['result_note']));
 
                 if ($value['user_email']) {
-                    $sendemail = sendEmailSMTP('admin@giftingrabbit.theblux.com', 'Gifting Rabbit', $value['user_email'], $value['user_name'], "Resultados del intercambio: " . $exchange[0]['name'], "Ha habido un error", ["host" => HOST_EMAIL, "username" => CONTACT_EMAIL, "password" => PASSWORD_EMAIL, "port" => PORT_EMAIL], ['title' => 'Resultados del intercambio: ' . $exchange[0]['name'], 'content' => $content]);
+                    $sendemail = sendEmailSMTP('admin@giftingrabbit.theblux.com', 'Gifting Rabbit', $value['user_email'], $value['user_name'], "Resultados del intercambio: " . $exchange[0]['name'], "Ha habido un error", ["host" => HOST_EMAIL, "username" => CONTACT_EMAIL, "password" => PASSWORD_EMAIL, "port" => PORT_EMAIL], ['title' => 'Resultados del intercambio: ' . e($exchange[0]['name']), 'content' => $content]);
                 }
             }
             
 
-            $update = $db->update('REG_EXCHANGES', ['send_emails' => timestamp()], 'id = ' . $id_exchange);
+            $update = $db->update('REG_EXCHANGES', ['send_emails' => timestamp()], 'id = :w_id', [':w_id' => $id_exchange]);
 
             if($update){
                 echo 1;
@@ -1126,7 +1292,8 @@ function sendResultsByEmail(){
             }
 
         } catch (Exception $e) {
-            echo json_encode("Error: " . $e->getMessage());
+            error_log('sendResultsByEmail: ' . $e->getMessage());
+            echo json_encode('error');
         }
     }else{
         echo 6;
@@ -1135,101 +1302,56 @@ function sendResultsByEmail(){
 }
 
 function entranceLock(){
+    $id_user = requireLogin();
     $data = getData();
-    $id_exchange = $data['id_exchange'];
+    $id_exchange = postInt($data, 'id_exchange');
     $db = new QueryModel();
 
-    if (isset($_SESSION['status_login'])) {
+    requireExchangeAdmin($db, $id_exchange, $id_user);
 
-        $id_user = $_SESSION['userdata']['id'];
-        $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id AND id_user = :id_user",[":id"=>$id_exchange,":id_user"=>$id_user]);
-
-        if (($access[0]['role'] ?? null) == 1) {
-            try {
-                $update = $db->update('REG_EXCHANGES', ['entrance_lock' => 1], 'id = ' . $id_exchange);
-                echo $update;
-
-            } catch (Exception $e) {
-                echo json_encode("Error: " . $e->getMessage());
-            }
-        }else{
-            echo 6;
-        }
-
-    }else{
-        echo 5;
-    }
+    $update = $db->update('REG_EXCHANGES', ['entrance_lock' => 1], 'id = :w_id', [':w_id' => $id_exchange]);
+    echo $update;
 }
 
 function entranceUnlock(){
+    $id_user = requireLogin();
     $data = getData();
-    $id_exchange = $data['id_exchange'];
+    $id_exchange = postInt($data, 'id_exchange');
     $db = new QueryModel();
 
-    $id_user = $_SESSION['userdata']['id'];
-    $access = $db->query("SELECT role FROM REL_USER_EXCHANGE WHERE id_exchange = :id AND id_user = :id_user",[":id"=>$id_exchange,":id_user"=>$id_user]);
+    requireExchangeAdmin($db, $id_exchange, $id_user);
 
-    if (($access[0]['role'] ?? null) == 1) {
-        try {
-            $update = $db->update('REG_EXCHANGES', ['entrance_lock' => 0], 'id = ' . $id_exchange);
-            echo $update;
-
-        } catch (Exception $e) {
-            echo json_encode("Error: " . $e->getMessage());
-        }
-    }else{
-        echo 6;
-    }
+    $update = $db->update('REG_EXCHANGES', ['entrance_lock' => 0], 'id = :w_id', [':w_id' => $id_exchange]);
+    echo $update;
 }
 
 /*------------------------------------*/
 function timestamp(){
-    date_default_timezone_set('UTC');
-    return date('Y-m-d H:i:s');
+    return gmdate('Y-m-d H:i:s');
 }
 
 function datetime(){
-    date_default_timezone_set('UTC');
-    return date('YmdHis');
+    return gmdate('YmdHis') . bin2hex(random_bytes(3));
 }
-
 
 function generateShortCode($groupId) {
-    $salt = 'STAR1PINKSUPER99';
-    $input = $groupId . $salt . microtime(true);
-    $hashCode = sha1($input);
-    $shortCode = substr($hashCode, 0, 8);
-    return $shortCode;
-}
-
-function uploadFile($file, $directory, $fileName) {
-    $allowedExtensions = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
-    if ($file['error'] === UPLOAD_ERR_OK) {
-        $fileExtension = strtolower(pathinfo($file['name'], PATHINFO_EXTENSION));
-        if (in_array($fileExtension, $allowedExtensions)) {
-            $destination = $directory . $fileName;
-            if (move_uploaded_file($file['tmp_name'], $destination)) {
-                return 1;
-            } else {
-                return 0;
-            }
-        } else {
-            return 'The file is not a valid image. Only JPG, JPEG, PNG, and GIF are allowed.';
-        }
-    }
-    return null;
+    return substr(bin2hex(random_bytes(8)), 0, 8);
 }
 
 function deleteFile($filePath) {
-    if (file_exists($filePath)) {
-        if (unlink($filePath)) {
-            return true;
-        } else {
-            return 'Error eliminando la imagen';
-        }
+    $dir = dirname($filePath);
+    $name = basename((string) $filePath);
+    if ($name === '' || $name === '.' || $name === '..') {
+        return false;
     }
+    $path = $dir . '/' . $name;
+    if (is_file($path)) {
+        return unlink($path);
+    }
+    return false;
 }
 
+/*-------- Acciones --------*/
 
 function reducirTexto($texto, $longitudMaxima) {
     $texto = strip_tags($texto ?? '');

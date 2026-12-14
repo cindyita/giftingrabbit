@@ -1,5 +1,6 @@
 <?php
-session_start();
+require_once("./src/resources/security.php");
+startSecureSession();
 ob_start();
 
 require_once("./config.php");

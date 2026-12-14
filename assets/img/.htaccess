@@ -1,0 +1,4 @@
+# Nunca ejecutar scripts dentro de las carpetas de imágenes (incluye las subidas por usuarios)
+<FilesMatch "\.(php[0-9]?|phtml|phar|pl|py|cgi|sh)$">
+    Require all denied
+</FilesMatch>
