@@ -13,3 +13,4 @@ config.php
 #ignorar doc e img
 /assets/img/user/
 /assets/img/exchanges/
+.htaccess
