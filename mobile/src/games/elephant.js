@@ -5,26 +5,26 @@ import { shuffle } from './random.js';
  *
  * Reglas:
  * 1. Se sortean los turnos. Hay un regalo en la mesa por cada jugador.
- * 2. En su turno, el jugador abre un regalo nuevo (y escribe qué era) o roba un regalo ya abierto
- *    (por defecto, solo el que acaba de abrir la persona anterior; se puede permitir cualquiera).
+ * 2. En su turno, el jugador abre un regalo nuevo (y escribe qué era) o roba cualquier regalo ya abierto.
  * 3. Al que le roban puede abrir uno nuevo o robarle a otra persona, pero no puede recuperar
  *    de inmediato el regalo que le acaban de quitar.
  * 4. Un regalo solo se puede robar 3 veces; después queda fijo con quien lo tenga.
- * 5. Cuando todos tuvieron turno, el primer jugador puede quedarse con su regalo (fin) o cambiarlo
+ * 5. Ronda final (opcional; si se desactiva, el juego termina al abrir el último regalo).
+ *    Cuando todos tuvieron turno, el primer jugador puede quedarse con su regalo (fin) o cambiarlo
  *    por el de otra persona. Al que le quitan el regalo recibe el del otro y decide igual:
  *    quedarse (fin) o cambiar. Se juega hasta que alguien decide quedarse.
  */
 
 export const MAX_STEALS = 3;
 
-export function newGame(names, { onlyLastOpened = true } = {}) {
+export function newGame(names, { finalRound = true } = {}) {
   const players = names.map((name, i) => ({ id: i + 1, name: name.trim() }));
   return {
     version: 1,
     players,
     order: [],
     gifts: [],
-    onlyLastOpened,
+    finalRound,
     phase: 'setup', // setup → turns → final → done
     turnIndex: 0,
     actor: null,
@@ -58,10 +58,12 @@ export function stealable(state) {
     if (g.holder === state.actor) return false;
     if (g.steals >= MAX_STEALS) return false;
     if (g.id === state.forbiddenGiftId) return false;
-    if (state.phase === 'turns' && state.turnStart && state.onlyLastOpened && g.id !== state.lastOpenedGiftId) return false;
     return true;
   });
 }
+
+/** Partidas guardadas antes de esta opción siempre tenían ronda final. */
+export const hasFinalRound = (state) => state.finalRound !== false;
 
 export const canOpen = (state) => state.phase === 'turns' && unopenedCount(state) > 0;
 export const canKeep = (state) => state.phase === 'final';
@@ -81,6 +83,9 @@ function addLog(state, text, type) {
 
 function nextTurn(state) {
   const turnIndex = state.turnIndex + 1;
+  if (turnIndex >= state.order.length && !hasFinalRound(state)) {
+    return finish({ ...state, turnIndex }, 'Se abrió el último regalo.');
+  }
   if (turnIndex >= state.order.length) {
     return addLog(
       { ...state, phase: 'final', turnIndex, actor: state.order[0], forbiddenGiftId: null, turnStart: true },
