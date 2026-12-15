@@ -1,0 +1,16 @@
+{
+  "appId": "com.giftingrabbit.app",
+  "appName": "Gifting Rabbit",
+  "webDir": "dist",
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 800,
+      "backgroundColor": "#CFEEDE",
+      "showSpinner": false
+    },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
