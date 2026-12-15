@@ -86,7 +86,7 @@ export async function api(action, data = {}) {
   try {
     json = await res.json();
   } catch (e) {
-    throw new ApiError('server');
+    throw new ApiError('server', res.status);
   }
 
   const result = json?.result;
@@ -108,8 +108,9 @@ export function imgUrl(folder, file, fallback = 'img/defaultimgsq.webp') {
 
 export function errorMessage(err) {
   if (err instanceof ApiError) {
-    if (err.kind === 'network') return 'Sin conexión. Revisa tu internet.';
+    if (err.kind === 'network') return `No se pudo conectar con ${API_URL ? new URL(API_URL).host : '(falta VITE_API_URL)'}. Revisa tu internet.`;
     if (err.kind === 'rate') return 'Demasiados intentos. Espera unos minutos.';
+    if (err.kind === 'server') return `El servidor respondió con un error${err.code ? ` (${err.code})` : ''}. Intenta más tarde.`;
     if (err.kind === 'auth') return 'Tu sesión expiró. Inicia sesión de nuevo.';
   }
   return 'Algo salió mal. Intenta de nuevo.';

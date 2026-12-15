@@ -14,13 +14,10 @@
 
 define('API_MODE', true);
 
-require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../src/models/queryModel.php';
-require_once __DIR__ . '/../src/models/exchangeData.php';
-require_once __DIR__ . '/../src/resources/security.php';
-require_once __DIR__ . '/../src/controllers/actions.php';
-
+// Nunca imprimir errores: romperían el JSON y las cabeceras CORS
 ini_set('display_errors', '0');
+
+require_once __DIR__ . '/../config.php';
 
 /*-------- CORS --------*/
 
@@ -43,6 +40,19 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
+
+// Se cargan después de enviar CORS: si algo falla aquí, la app recibe un error y no "sin conexión"
+require_once __DIR__ . '/../src/models/queryModel.php';
+require_once __DIR__ . '/../src/models/exchangeData.php';
+require_once __DIR__ . '/../src/resources/security.php';
+require_once __DIR__ . '/../src/controllers/actions.php';
+
+register_shutdown_function(function () {
+    $e = error_get_last();
+    if ($e && in_array($e['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true)) {
+        error_log('API fatal: ' . $e['message'] . ' en ' . $e['file'] . ':' . $e['line']);
+    }
+});
 
 /*-------- Respuesta --------*/
 
@@ -79,6 +89,20 @@ if (stripos($contentType, 'application/json') !== false) {
 }
 
 $action = $_GET['action'] ?? '';
+
+// Diagnóstico: abre /api/index.php?action=ping en el navegador del teléfono
+if ($action === 'ping') {
+    try {
+        $pingDb = new QueryModel();
+        $tables = $pingDb->query("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('SYS_API_TOKENS', 'REG_API_ATTEMPTS')");
+        echo json_encode(['api' => 'ok', 'db' => 'ok', 'api_tables' => (int) ($tables[0]['n'] ?? 0) === 2 ? 'ok' : 'faltan: corre sql/api_migration.sql']);
+    } catch (Throwable $e) {
+        error_log('API ping: ' . $e->getMessage());
+        echo json_encode(['api' => 'ok', 'db' => 'no conecta']);
+    }
+    exit;
+}
+
 $db = new QueryModel();
 
 /*-------- Tokens --------*/
