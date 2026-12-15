@@ -38,8 +38,8 @@ jobs:
 
       - name: Configurar URL del servidor
         run: |
-          echo "VITE_API_URL=${{ vars.VITE_API_URL || 'https://giftingrabbit.com' }}" > .env
-          echo "VITE_WEB_URL=${{ vars.VITE_WEB_URL || vars.VITE_API_URL || 'https://giftingrabbit.com' }}" >> .env
+          echo "VITE_API_URL=${{ vars.VITE_API_URL || 'https://giftingrabbit.theblux.com' }}" > .env
+          echo "VITE_WEB_URL=${{ vars.VITE_WEB_URL || vars.VITE_API_URL || 'https://giftingrabbit.theblux.com' }}" >> .env
 
       - name: Compilar web y sincronizar Android
         run: npm run build && npx cap sync android
