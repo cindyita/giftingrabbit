@@ -583,7 +583,6 @@ input:disabled {
 .result-cover img {
   width: 90px;
   margin-bottom: 0.5rem;
-  animation: wiggle 2.5s ease-in-out infinite;
 }
 
 .result-person {
@@ -614,7 +613,7 @@ input:disabled {
 }
 
 .admin-panel {
-  background: linear-gradient(135deg, var(--card), var(--cream));
+  background: var(--card);
 }
 
 .admin-grid {
@@ -1461,7 +1460,6 @@ details.card[open] summary {
   align-items: center;
   justify-content: center;
   font-size: 6rem;
-  box-shadow: 0 12px 40px rgba(255, 130, 17, 0.5);
 }
 
 .potato-bomb.pulse {
