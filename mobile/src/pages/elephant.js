@@ -256,7 +256,7 @@ export async function elephantPage(el, ctx) {
               : ''}
         </section>
 
-        <section class="card">
+        <section class="card pb-1">
           <h3 class="card-title"><i class="fa-solid fa-users"></i> Jugadores</h3>
           <div class="board">
             ${state.order.map((id, i) => {

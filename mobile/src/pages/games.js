@@ -1,6 +1,5 @@
 import { html, render } from '../ui.js';
 
-/** Lista de juegos. Para agregar uno nuevo: una entrada aquí + su ruta en main.js. */
 const GAMES = [
   {
     path: '/games/quick',
@@ -24,7 +23,7 @@ const GAMES = [
     path: '/games/never',
     icon: 'fa-hand',
     title: 'Yo nunca nunca',
-    text: 'Frases de Navidad, regalos, oficina y más. Quien sí lo ha hecho baja un dedo.',
+    text: 'Si alguna vez lo has hecho, ¡dale un trago a tu bebida!',
   },
 ];
 
@@ -32,7 +31,6 @@ export async function gamesPage(el) {
   render(
     el,
     html`
-      <p class="card muted small">Juegos rápidos para tus reuniones. Funcionan sin internet y no necesitan crear un intercambio.</p>
       <div class="game-list">
         ${GAMES.map(
           (g) => html`<a class="card game-card" href="#${g.path}">

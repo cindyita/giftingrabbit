@@ -159,7 +159,7 @@ export async function hotPotatoPage(el, ctx) {
       html`
         <section class="potato-boom">
           <div class="boom-text">¡BOOM!</div>
-          <p>Quien tenga el teléfono pierde 😅</p>
+          <p>Quien tenga el teléfono pierde</p>
         </section>
         <section class="card penalty-card">
           <p class="small muted">Castigo</p>

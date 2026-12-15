@@ -1560,7 +1560,7 @@ details.card[open] summary {
   min-height: 52vh;
   border-radius: 2rem;
   padding: 1.75rem 1.5rem;
-  background: linear-gradient(160deg, var(--primary), #ff9f45);
+  background: var(--primary);
   color: #fff;
   display: flex;
   flex-direction: column;
@@ -1606,4 +1606,8 @@ details.card[open] summary {
 
 .never-nav {
   margin-top: 1rem;
+}
+
+.pb-1 {
+  padding-bottom: 1rem;
 }

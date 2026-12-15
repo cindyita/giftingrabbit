@@ -39,10 +39,10 @@ export async function neverHaveIPage(el, ctx) {
         <details class="card info">
           <summary><i class="fa-solid fa-circle-question"></i> ¿Cómo se juega?</summary>
           <ol class="rules small">
-            <li>Todos levantan ${START_FINGERS} dedos.</li>
-            <li>Lean la frase en voz alta. Quien <strong>sí</strong> lo ha hecho, baja un dedo (y si quiere, cuenta la historia 👀).</li>
+            <li>Todos deben tener alguna bebida.</li>
+            <li>Lean la frase en voz alta. Quien <strong>sí</strong> lo ha hecho, toma de su bebida (y si quiere, cuenta la historia).</li>
             <li>Pasen a la siguiente frase.</li>
-            <li>Quien se quede sin dedos pierde y cumple un castigo. ¡Se vale volver a empezar!</li>
+            <li>Quien se quede sin bebida cumple un castigo. ¡Se vale volver a empezar!</li>
           </ol>
         </details>
 
@@ -129,7 +129,7 @@ export async function neverHaveIPage(el, ctx) {
           <section class="card done-card">
             <img src="img/gift_green.webp" alt="" class="state-img" />
             <h2>¡Se acabaron las frases!</h2>
-            <p class="muted">¿Quién se quedó con más dedos?</p>
+            <p class="muted">¿Quién se quedó con más bebida?</p>
           </section>
           <button class="btn btn-primary btn-block btn-lg" id="reshuffle"><i class="fa-solid fa-shuffle"></i> Revolver y jugar otra vez</button>
           <button class="btn btn-ghost btn-block" id="back-setup"><i class="fa-solid fa-sliders"></i> Cambiar temas</button>`
@@ -155,7 +155,7 @@ export async function neverHaveIPage(el, ctx) {
         <section class="never-card ${direction > 0 ? 'in-next' : direction < 0 ? 'in-prev' : ''}" id="never-card">
           <span class="never-label">Yo nunca nunca…</span>
           <p class="never-text">${neverPhrase(cards[index]).replace(/^Yo nunca nunca\s*/, '')}</p>
-          <span class="never-hint small">Si sí lo has hecho, baja un dedo ✋</span>
+          <span class="never-hint small">Si sí lo has hecho, toma a tu bebida</span>
         </section>
         <div class="btn-row never-nav">
           <button class="btn btn-ghost" id="prev" ${index === 0 ? 'disabled' : ''}><i class="fa-solid fa-chevron-left"></i> Anterior</button>
@@ -192,7 +192,7 @@ export async function neverHaveIPage(el, ctx) {
       html`<p class="penalty-sheet">${r.choice}</p>
         <button class="btn btn-ghost btn-block" id="other-penalty"><i class="fa-solid fa-shuffle"></i> Otro castigo</button>`,
       {
-        title: 'Castigo para quien se quedó sin dedos',
+        title: 'Castigo para quien se quedó sin bebida',
         onMount: (root) =>
           root.querySelector('#other-penalty').addEventListener('click', () => {
             const n = randomPenalty(recentPenalties);
