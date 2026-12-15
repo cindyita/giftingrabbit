@@ -104,14 +104,14 @@ function updateData() {
             var data = JSON.parse(res);
             user = data['user'];
 
-            $("#view-username").html(user.username);
-            $("#view-birthday").html(user.birthday);
-            $("#view-likes").html(user.likes);
-            $("#view-dislikes").html(user.dislikes);
+            $("#view-username").text(user.username ?? "");
+            $("#view-birthday").text(user.birthday ?? "");
+            $("#view-likes").text(user.likes ?? "");
+            $("#view-dislikes").text(user.dislikes ?? "");
 
-            $("#view-biography").html(user.biography);
-            $("#view-email").html(user.email);
-            $("#view-name").html(user.name);
+            $("#view-biography").text(user.biography ?? "");
+            $("#view-email").text(user.email ?? "");
+            $("#view-name").text(user.name ?? "");
 
             if (user.img_profile) {
                 $(".img-profile img").attr("src", "./assets/img/user/img-profile/" + user.img_profile+'?upd=<?php echo time(); ?>');
