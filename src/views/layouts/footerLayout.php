@@ -1,7 +1,7 @@
 
     <footer>
         <div class="footer">
-            <span class="text-center mt-3"><i class="fa-solid fa-heart"></i> Hecho con amor por <a href="https://virtualblux.com">Virtual Blux</a></span>
+            <span class="text-center mt-3"><i class="fa-solid fa-heart"></i> Hecho con amor por TheBlux</span>
             <span class="mt-1 d-flex flex-column flex-lg-row gap-3">
                 <a href="/">Home</a>
                 <a href="about">Acerca de</a>
