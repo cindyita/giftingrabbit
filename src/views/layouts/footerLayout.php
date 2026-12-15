@@ -4,6 +4,7 @@
             <span class="text-center mt-3"><i class="fa-solid fa-heart"></i> Hecho con amor por TheBlux</span>
             <span class="mt-1 d-flex flex-column flex-lg-row gap-3">
                 <a href="/">Home</a>
+                <a href="app"><i class="fa-brands fa-android"></i> Descargar app</a>
                 <a href="about">Acerca de</a>
                 <a href="termsandconditions">Términos y condiciones</a>
                 <a href="privacypolicy">Política de privacidad</a>

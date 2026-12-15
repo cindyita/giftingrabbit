@@ -2,6 +2,22 @@
 
     <div class="d-flex flex-column gap-3">
 
+        <div class="app-banner" id="appBanner" hidden>
+            <i class="fa-brands fa-android"></i>
+            <span><strong>¿Ya tienes la app?</strong> Úsala en tu Android con tu misma cuenta.</span>
+            <a href="app" class="app-banner-link">Descargar</a>
+            <button type="button" class="app-banner-close" aria-label="Cerrar" onclick="document.getElementById('appBanner').hidden = true; try { localStorage.setItem('appBannerClosed', '1'); } catch (e) {}"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <script>
+            (function () {
+                try {
+                    if (/Android/i.test(navigator.userAgent) && !localStorage.getItem('appBannerClosed')) {
+                        document.getElementById('appBanner').hidden = false;
+                    }
+                } catch (e) {}
+            })();
+        </script>
+
         <div class="p-3">
             <div class="d-flex justify-content-center align-items-center gap-3 flex-column flex-lg-row">
                 <button class="button-primary" data-bs-toggle="modal" data-bs-target="#newExchange">Crear intercambio <i class="fa-solid fa-plus"></i></button>

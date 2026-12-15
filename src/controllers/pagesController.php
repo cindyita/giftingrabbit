@@ -255,6 +255,41 @@ class PagesController
     }
 
     /**
+     * Página para descargar la app de Android.
+     * El APK va en downloads/giftingrabbit.apk; si no existe, la página muestra "Muy pronto".
+     */
+    public static function app() {
+        $apk = self::apkInfo();
+        require_once "./src/views/pages/app.php";
+    }
+
+    public static function apkInfo() {
+        $path = './downloads/giftingrabbit.apk';
+        if (!is_file($path)) {
+            return null;
+        }
+        $mtime = filemtime($path);
+
+        // El SHA-256 se guarda junto al archivo para no recalcularlo en cada visita
+        $hashFile = $path . '.sha256';
+        $sha256 = null;
+        if (is_file($hashFile) && filemtime($hashFile) >= $mtime) {
+            $sha256 = trim((string) file_get_contents($hashFile));
+        }
+        if (!$sha256) {
+            $sha256 = hash_file('sha256', $path);
+            @file_put_contents($hashFile, $sha256);
+        }
+
+        return [
+            'url' => 'downloads/giftingrabbit.apk?v=' . $mtime,
+            'size' => number_format(filesize($path) / 1048576, 1),
+            'date' => date('d/m/Y', $mtime),
+            'sha256' => $sha256,
+        ];
+    }
+
+    /**
      * Muestra la página de error 404 (página no encontrada).
      */
     public static function error404() {

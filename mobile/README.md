@@ -53,6 +53,13 @@ Cada vez que cambies algo en `src/`, vuelve a correr el comando (o `npm run sync
 2. En Xcode: elige tu equipo en **Signing & Capabilities**, luego **Product → Archive → Distribute App**.
 3. Se sube a [App Store Connect](https://appstoreconnect.apple.com) (Apple Developer Program, 99 USD al año).
 
+### APK para descargar desde la web (giftingrabbit.theblux.com/app)
+1. En Android Studio: **Build → Generate Signed App Bundle / APK → APK → release**, con tu llave de firma.
+2. Renombra el archivo a `giftingrabbit.apk` y súbelo al servidor en la carpeta **`downloads/`** (junto a `index.php`).
+3. Listo: la página `/app` muestra el botón con el tamaño y la fecha. Para actualizar, reemplaza el archivo.
+
+Usa siempre la **misma llave** para firmar: Android solo deja actualizar la app encima si la firma coincide.
+
 ### APK de prueba sin instalar nada
 Cada push que cambie `mobile/` compila un APK en GitHub Actions:
 pestaña **Actions → App Android (APK de prueba) → Artifacts → giftingrabbit-apk**.

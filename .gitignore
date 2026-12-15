@@ -14,3 +14,7 @@ config.php
 /assets/img/user/
 /assets/img/exchanges/
 .htaccess
+
+# El APK se sube directo al servidor, no al repo
+/downloads/*.apk
+/downloads/*.sha256

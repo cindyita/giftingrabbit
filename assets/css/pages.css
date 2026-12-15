@@ -228,3 +228,143 @@
 }
 
 
+
+/*-------- Descargar app --------*/
+
+.app-hero-text {
+    flex: 1;
+}
+
+.app-hero-text h1 {
+    color: var(--primary);
+    margin: 0.75rem 0;
+}
+
+.app-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: var(--secondary);
+    color: #11331f;
+    border-radius: 999px;
+    padding: 0.25rem 0.8rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.app-download-link {
+    display: inline-block;
+    margin-top: 0.5rem;
+}
+
+.app-file-info {
+    font-size: 0.9rem;
+    margin-top: 0.75rem;
+}
+
+.app-hero-imgs {
+    position: relative;
+    width: 320px;
+    max-width: 100%;
+    height: 460px;
+    flex-shrink: 0;
+}
+
+.app-hero-imgs img {
+    position: absolute;
+    width: 190px;
+    border-radius: 1.5rem;
+    border: 6px solid #fff;
+    box-shadow: 0 16px 40px rgba(80, 36, 0, 0.25);
+    left: 0;
+    top: 0;
+    transform: rotate(-4deg);
+}
+
+.app-hero-imgs img.second {
+    left: auto;
+    right: 0;
+    top: 50px;
+    transform: rotate(5deg);
+}
+
+.app-steps {
+    padding-left: 1.2rem;
+}
+
+.app-steps li {
+    margin-bottom: 0.75rem;
+    line-height: 1.5;
+}
+
+.app-checksum code {
+    display: block;
+    word-break: break-all;
+    margin-top: 0.5rem;
+    font-size: 0.8rem;
+}
+
+.app-promo-img img {
+    width: 170px;
+    border-radius: 1.5rem;
+    border: 6px solid #fff;
+    box-shadow: 0 14px 34px rgba(80, 36, 0, 0.25);
+    transform: rotate(-4deg);
+}
+
+.app-banner {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    background: var(--secondary);
+    color: #11331f;
+    border-radius: var(--radius);
+    padding: 0.6rem 0.75rem 0.6rem 1rem;
+    margin: 0 0.75rem;
+}
+
+.app-banner[hidden] {
+    display: none;
+}
+
+.app-banner > i {
+    font-size: 1.5rem;
+}
+
+.app-banner span {
+    flex: 1;
+    font-size: 0.95rem;
+}
+
+.app-banner-link {
+    background: var(--primary);
+    color: #fff !important;
+    border-radius: 999px;
+    padding: 0.35rem 0.9rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.app-banner-close {
+    border: 0;
+    background: transparent;
+    color: #11331f;
+    font-size: 1.1rem;
+    padding: 0.25rem;
+}
+
+@media (max-width: 991px) {
+    .app-hero-imgs {
+        height: 400px;
+        width: 290px;
+    }
+    .app-hero-imgs img {
+        width: 165px;
+    }
+}
+
+.app-muted {
+    color: inherit;
+    opacity: 0.7;
+}
