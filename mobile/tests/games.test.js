@@ -149,3 +149,53 @@ test('sorteo rápido: ignora mayúsculas y espacios al comparar', () => {
     assert.equal(clashes, 0);
   }
 });
+
+/*-------- Juegos de fiesta --------*/
+import * as P from '../src/games/party.js';
+import { PENALTIES, CATEGORIES, NEVER_DECKS } from '../src/games/partyContent.js';
+
+test('el contenido no menciona alcohol (apto para todo público)', () => {
+  const all = [...PENALTIES, ...CATEGORIES, ...NEVER_DECKS.flatMap((d) => [d.name, ...d.cards])].join(' | ').toLowerCase();
+  const words = ['tomar?', 'tomes?', 'toman', 'beb[ae]\\w*', 'shots?', 'alcohol\\w*', 'cervezas?', 'tequila', 'vinos?', 'tragos?', 'borrach\\w*', 'crudas?', 'chupes?', 'pedas?', 'copas?', 'brindis'];
+  for (const word of words) {
+    const re = new RegExp(`\\b${word}\\b`, 'i');
+    assert.ok(!re.test(all), `encontré "${word}" en el contenido`);
+  }
+});
+
+test('las frases de Yo nunca nunca son gramaticales ("Yo nunca nunca he…/me he…")', () => {
+  for (const d of NEVER_DECKS) {
+    for (const c of d.cards) assert.match(c, /^(he|me he|me|he,) /, `frase rara en ${d.id}: ${c}`);
+    assert.equal(new Set(d.cards).size, d.cards.length, `frases repetidas en ${d.id}`);
+  }
+});
+
+test('papa caliente: la duración cae dentro del rango y el tic se acelera', () => {
+  for (const [key, d] of Object.entries(P.POTATO_DURATIONS)) {
+    for (let i = 0; i < 500; i++) {
+      const ms = P.potatoDuration(key);
+      assert.ok(ms >= d.min * 1000 && ms <= d.max * 1000, `${key}: ${ms}`);
+    }
+  }
+  assert.ok(P.tickInterval(0) > P.tickInterval(20000));
+  assert.ok(P.tickInterval(10 ** 7) >= 140);
+});
+
+test('no se repiten castigos seguidos', () => {
+  let recent = [];
+  const seen = [];
+  for (let i = 0; i < 200; i++) {
+    const r = P.randomPenalty(recent);
+    assert.ok(!recent.includes(r.choice));
+    recent = r.recent;
+    seen.push(r.choice);
+  }
+  assert.ok(new Set(seen).size > 15);
+});
+
+test('la baraja combina mazos y frases propias sin repetir', () => {
+  const deck = P.buildNeverDeck(['navidad', 'oficina'], ['he bailado en la mesa', ' he bailado en la mesa ', '']);
+  const expected = NEVER_DECKS.find((d) => d.id === 'navidad').cards.length + NEVER_DECKS.find((d) => d.id === 'oficina').cards.length + 1;
+  assert.equal(deck.length, expected);
+  assert.equal(new Set(deck).size, deck.length);
+});

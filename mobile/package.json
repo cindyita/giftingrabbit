@@ -17,6 +17,7 @@
     "@capacitor/app": "^8.1.2",
     "@capacitor/clipboard": "^8.0.1",
     "@capacitor/core": "^8.7.1",
+    "@capacitor/haptics": "^8.0.2",
     "@capacitor/ios": "^8.7.1",
     "@capacitor/preferences": "^8.0.1",
     "@capacitor/share": "^8.0.3",

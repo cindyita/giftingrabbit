@@ -19,6 +19,8 @@ import { settingsPage } from './pages/settings.js';
 import { gamesPage } from './pages/games.js';
 import { quickRafflePage } from './pages/quickRaffle.js';
 import { elephantPage } from './pages/elephant.js';
+import { hotPotatoPage } from './pages/hotPotato.js';
+import { neverHaveIPage } from './pages/neverHaveI.js';
 
 route('/login', loginPage, { public: true, guestOnly: true });
 route('/signup', signupPage, { public: true, guestOnly: true });
@@ -30,6 +32,8 @@ route('/exchange/:id/edit', exchangeFormPage, { back: true, title: 'Editar inter
 route('/games', gamesPage, { tab: '/games', title: 'Juegos' });
 route('/games/quick', quickRafflePage, { back: true, title: 'Sorteo rápido' });
 route('/games/elephant', elephantPage, { back: true, title: 'Elefante blanco' });
+route('/games/potato', hotPotatoPage, { back: true, title: 'Papa caliente' });
+route('/games/never', neverHaveIPage, { back: true, title: 'Yo nunca nunca' });
 route('/profile', profilePage, { tab: '/profile', title: 'Mi perfil' });
 route('/user/:id', userPage, { back: true, title: 'Perfil' });
 route('/settings', settingsPage, { tab: '/settings', title: 'Ajustes' });

@@ -1405,3 +1405,205 @@ details.card[open] summary {
 .done-card {
   text-align: center;
 }
+
+/*-------- Papa caliente --------*/
+
+.segmented button small {
+  display: block;
+  font-size: 0.7rem;
+  opacity: 0.8;
+}
+
+.potato-intro {
+  text-align: center;
+}
+
+.potato-icon {
+  font-size: 3rem;
+  color: var(--primary);
+  margin: 0.25rem 0 0.5rem;
+}
+
+.potato-stage {
+  min-height: calc(100vh - 200px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  padding: 1rem 0;
+}
+
+.potato-category {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 1rem 1.5rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  box-shadow: var(--shadow);
+  width: 100%;
+}
+
+.potato-category strong {
+  font-size: 1.6rem;
+  color: var(--primary);
+}
+
+.potato-bomb {
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffb36b, var(--primary) 60%, var(--primary-dark));
+  color: #3a1d05;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 6rem;
+  box-shadow: 0 12px 40px rgba(255, 130, 17, 0.5);
+}
+
+.potato-bomb.pulse {
+  animation: bombPulse 0.18s ease-out;
+}
+
+@keyframes bombPulse {
+  0% { transform: scale(1.12) rotate(-4deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+.potato-boom {
+  text-align: center;
+  padding: 1.5rem 1rem;
+  border-radius: var(--radius);
+  background: var(--danger);
+  color: #fff;
+  margin-bottom: 1rem;
+  animation: shake 0.5s ease, pop 0.4s ease;
+}
+
+.boom-text {
+  font-size: 3.6rem;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.penalty-card {
+  text-align: center;
+}
+
+.penalty-card h2,
+.penalty-sheet {
+  font-size: 1.4rem;
+  font-weight: 600;
+  margin: 0.25rem 0 1rem;
+  line-height: 1.35;
+}
+
+/*-------- Yo nunca nunca --------*/
+
+.deck-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+.deck-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 2px solid var(--border);
+  background: var(--cream);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+  padding: 0.7rem 0.75rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.deck-chip span {
+  flex: 1;
+}
+
+.deck-chip i {
+  color: var(--primary);
+}
+
+.deck-chip small {
+  color: var(--muted);
+}
+
+.deck-chip.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+.deck-chip.active i,
+.deck-chip.active small {
+  color: #fff;
+}
+
+.card-counter {
+  text-align: center;
+  color: var(--text);
+  background: var(--card);
+  border-radius: 999px;
+  width: fit-content;
+  margin: 0 auto 0.75rem;
+  padding: 0.2rem 0.8rem;
+}
+
+.never-card {
+  min-height: 52vh;
+  border-radius: 2rem;
+  padding: 1.75rem 1.5rem;
+  background: linear-gradient(160deg, var(--primary), #ff9f45);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  box-shadow: 0 14px 34px rgba(201, 100, 12, 0.35);
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.never-card.in-next {
+  animation: cardInNext 0.28s ease;
+}
+
+.never-card.in-prev {
+  animation: cardInPrev 0.28s ease;
+}
+
+@keyframes cardInNext {
+  from { transform: translateX(40px) rotate(3deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+@keyframes cardInPrev {
+  from { transform: translateX(-40px) rotate(-3deg); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+.never-label {
+  font-size: 1.1rem;
+  opacity: 0.9;
+}
+
+.never-text {
+  font-size: 1.85rem;
+  line-height: 1.3;
+  font-weight: 700;
+  margin: 1rem 0;
+}
+
+.never-hint {
+  opacity: 0.85;
+}
+
+.never-nav {
+  margin-top: 1rem;
+}

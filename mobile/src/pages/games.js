@@ -14,6 +14,18 @@ const GAMES = [
     title: 'Elefante blanco',
     text: 'Se sortean turnos, cada quien abre un regalo de la mesa o le roba el suyo a alguien más.',
   },
+  {
+    path: '/games/potato',
+    icon: 'fa-bomb',
+    title: 'Papa caliente',
+    text: 'Pásense el teléfono mientras hace tic-tac. ¡A quien le explote, cumple un castigo!',
+  },
+  {
+    path: '/games/never',
+    icon: 'fa-hand',
+    title: 'Yo nunca nunca',
+    text: 'Frases de Navidad, regalos, oficina y más. Quien sí lo ha hecho baja un dedo.',
+  },
 ];
 
 export async function gamesPage(el) {
