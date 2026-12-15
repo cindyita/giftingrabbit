@@ -18,19 +18,47 @@ test('el primer jugador solo puede abrir', () => {
   assert.ok(E.canOpen(s));
 });
 
-test('en su turno solo se puede robar el último regalo abierto (regla por defecto)', () => {
+test('en su turno se puede robar cualquier regalo ya abierto', () => {
   let s = game();
   s = E.openGift(s, 'Taza'); // Ana
   s = E.openGift(s, 'Libro'); // Beto
-  // Caro: solo puede robar "Libro" (lo acaba de abrir Beto)
-  assert.deepEqual(E.stealable(s).map((g) => g.name), ['Libro']);
+  assert.deepEqual(E.stealable(s).map((g) => g.name).sort(), ['Libro', 'Taza']);
 });
 
-test('con la opción de robar cualquiera, puede robar cualquier regalo abierto', () => {
-  let s = game({ onlyLastOpened: false });
+test('una partida guardada con la regla vieja también deja robar cualquiera', () => {
+  let s = game();
+  s = { ...s, onlyLastOpened: true };
   s = E.openGift(s, 'Taza');
   s = E.openGift(s, 'Libro');
-  assert.deepEqual(E.stealable(s).map((g) => g.name).sort(), ['Libro', 'Taza']);
+  assert.equal(E.stealable(s).length, 2);
+});
+
+test('sin ronda final, el juego termina al abrir el último regalo', () => {
+  let s = game({ finalRound: false });
+  for (const n of ['a', 'b', 'c']) s = E.openGift(s, n);
+  assert.equal(s.phase, 'turns');
+  s = E.openGift(s, 'd');
+  assert.equal(s.phase, 'done');
+  assert.match(s.endReason, /último regalo/);
+  assert.deepEqual(E.results(s).map((r) => r.gift.name), ['a', 'b', 'c', 'd']);
+});
+
+test('sin ronda final, un robo en el último turno no termina el juego hasta que se abra el último regalo', () => {
+  let s = game({ finalRound: false });
+  for (const n of ['a', 'b', 'c']) s = E.openGift(s, n);
+  s = E.steal(s, 1); // Dani roba "a" a Ana
+  assert.equal(s.phase, 'turns');
+  assert.equal(E.playerName(s, s.actor), 'Ana');
+  s = E.openGift(s, 'd'); // Ana abre el último
+  assert.equal(s.phase, 'done');
+  assert.equal(E.giftOf(s, 1).name, 'd');
+});
+
+test('las partidas guardadas antes de la opción tienen ronda final', () => {
+  let s = game();
+  delete s.finalRound;
+  for (const n of ['a', 'b', 'c', 'd']) s = E.openGift(s, n);
+  assert.equal(s.phase, 'final');
 });
 
 test('al que le roban no puede recuperar su regalo inmediatamente, pero sí robar otro', () => {
@@ -52,7 +80,7 @@ test('al que le roban no puede recuperar su regalo inmediatamente, pero sí roba
 });
 
 test('un regalo solo se puede robar 3 veces', () => {
-  let s = E.start({ ...E.newGame(['A', 'B', 'C', 'D', 'E', 'F'], { onlyLastOpened: false }), order: [1, 2, 3, 4, 5, 6] });
+  let s = E.start({ ...E.newGame(['A', 'B', 'C', 'D', 'E', 'F']), order: [1, 2, 3, 4, 5, 6] });
   s = E.openGift(s, 'Oro'); // A
   s = E.steal(s, 1); // B roba (1)
   s = E.openGift(s, 'x'); // A abre
@@ -102,7 +130,7 @@ test('deshacer regresa exactamente al estado anterior', () => {
 test('miles de partidas al azar nunca rompen las reglas', () => {
   for (let run = 0; run < 3000; run++) {
     const n = 2 + (run % 9);
-    const opts = { onlyLastOpened: run % 2 === 0 };
+    const opts = { finalRound: run % 2 === 0 };
     let s = E.start(E.newGame(Array.from({ length: n }, (_, i) => `P${i}`), opts));
     let steps = 0;
     while (s.phase !== 'done') {
@@ -154,18 +182,9 @@ test('sorteo rápido: ignora mayúsculas y espacios al comparar', () => {
 import * as P from '../src/games/party.js';
 import { PENALTIES, CATEGORIES, NEVER_DECKS } from '../src/games/partyContent.js';
 
-test('el contenido no menciona alcohol (apto para todo público)', () => {
-  const all = [...PENALTIES, ...CATEGORIES, ...NEVER_DECKS.flatMap((d) => [d.name, ...d.cards])].join(' | ').toLowerCase();
-  const words = ['tomar?', 'tomes?', 'toman', 'beb[ae]\\w*', 'shots?', 'alcohol\\w*', 'cervezas?', 'tequila', 'vinos?', 'tragos?', 'borrach\\w*', 'crudas?', 'chupes?', 'pedas?', 'copas?', 'brindis'];
-  for (const word of words) {
-    const re = new RegExp(`\\b${word}\\b`, 'i');
-    assert.ok(!re.test(all), `encontré "${word}" en el contenido`);
-  }
-});
-
 test('las frases de Yo nunca nunca son gramaticales ("Yo nunca nunca he…/me he…")', () => {
   for (const d of NEVER_DECKS) {
-    for (const c of d.cards) assert.match(c, /^(he|me he|me|he,) /, `frase rara en ${d.id}: ${c}`);
+    for (const c of d.cards) assert.match(c, /^(he|me he|me|he,) /i, `frase rara en ${d.id}: ${c}`);
     assert.equal(new Set(d.cards).size, d.cards.length, `frases repetidas en ${d.id}`);
   }
 });

@@ -36,19 +36,21 @@ const stealDots = (g) =>
     (i) => html`<i class="${i < g.steals ? 'on' : ''}"></i>`
   )}</span>`;
 
-const rulesHtml = (onlyLast = true) => html`
+const rulesHtml = (finalRound = true) => html`
   <ol class="rules small">
     <li>Cada quien lleva un regalo envuelto a la mesa y se sortean los turnos.</li>
-    <li>En su turno, cada jugador <strong>abre un regalo</strong> de la mesa (y escribe en la app qué salió) o <strong>roba</strong> ${onlyLast ? 'el que acaba de abrir la persona anterior' : 'cualquier regalo ya abierto'}.</li>
+    <li>En su turno, cada jugador <strong>abre un regalo</strong> de la mesa (y escribe en la app qué salió) o <strong>roba</strong> cualquier regalo que ya se haya abierto.</li>
     <li>Al que le roban puede abrir otro regalo o robarle a otra persona, pero <strong>no puede recuperar de inmediato</strong> el que le quitaron.</li>
     <li>Un regalo solo se puede robar <strong>3 veces</strong>; después se queda con quien lo tenga.</li>
-    <li>Al final, el primer jugador decide si <strong>se queda</strong> con su regalo o lo <strong>cambia</strong> por el de alguien. Al que le cambian decide lo mismo, y así hasta que alguien se queda con el suyo.</li>
+    ${finalRound
+      ? html`<li>Ronda final: el primer jugador decide si <strong>se queda</strong> con su regalo o lo <strong>cambia</strong> por el de alguien. Al que le cambian decide lo mismo, y así hasta que alguien se queda con el suyo.</li>`
+      : html`<li>El juego termina cuando se abre el último regalo.</li>`}
   </ol>`;
 
 export async function elephantPage(el, ctx) {
   let state = load();
   let names = state ? state.players.map((p) => p.name) : savedNames();
-  let onlyLastOpened = state ? state.onlyLastOpened : true;
+  let finalRound = state ? E.hasFinalRound(state) : true;
 
   function setState(next) {
     state = next;
@@ -75,9 +77,9 @@ export async function elephantPage(el, ctx) {
         { label: 'Nueva partida (mismos jugadores)', icon: 'fa-rotate', value: 'restart' },
         { label: 'Cambiar jugadores', icon: 'fa-users', value: 'players', danger: true },
       ]);
-      if (choice === 'rules') sheet(rulesHtml(state.onlyLastOpened), { title: '¿Cómo se juega?' });
+      if (choice === 'rules') sheet(rulesHtml(E.hasFinalRound(state)), { title: '¿Cómo se juega?' });
       if (choice === 'restart' && (await confirmDialog({ title: '¿Empezar una partida nueva?', text: 'Se pierde la partida actual.', okText: 'Empezar de nuevo', danger: true }))) {
-        setState(E.newGame(names, { onlyLastOpened }));
+        setState(E.newGame(names, { finalRound }));
       }
       if (choice === 'players' && (await confirmDialog({ title: '¿Cambiar jugadores?', text: 'Se pierde la partida actual.', okText: 'Cambiar', danger: true }))) {
         save(null);
@@ -105,7 +107,7 @@ export async function elephantPage(el, ctx) {
       html`
         <details class="card info">
           <summary><i class="fa-solid fa-circle-question"></i> ¿Cómo se juega?</summary>
-          ${rulesHtml(onlyLastOpened)}
+          ${rulesHtml(finalRound)}
         </details>
 
         <section class="card">
@@ -130,10 +132,10 @@ export async function elephantPage(el, ctx) {
         <section class="card">
           <label class="switch-row">
             <span>
-              <strong>Robar solo el último regalo abierto</strong>
-              <span class="muted small">En su turno, solo se puede robar el regalo que acaba de abrir la persona anterior. Desactívalo para poder robar cualquiera.</span>
+              <strong>Ronda final</strong>
+              <span class="muted small">Cuando todos abran su regalo, el primer jugador puede cambiar el suyo y se sigue hasta que alguien se quede con el que tiene. Desactívala para terminar al abrir el último regalo.</span>
             </span>
-            <input type="checkbox" id="only-last" ${onlyLastOpened ? 'checked' : ''} />
+            <input type="checkbox" id="final-round" ${finalRound ? 'checked' : ''} />
           </label>
         </section>
 
@@ -160,9 +162,9 @@ export async function elephantPage(el, ctx) {
         draw();
       })
     );
-    $('#only-last').addEventListener('change', (e) => (onlyLastOpened = e.target.checked));
+    $('#final-round').addEventListener('change', (e) => (finalRound = e.target.checked));
     $('#draw-btn').addEventListener('click', () => {
-      setState(E.drawOrder(E.newGame(names, { onlyLastOpened })));
+      setState(E.drawOrder(E.newGame(names, { finalRound })));
       party();
     });
   }
@@ -178,7 +180,7 @@ export async function elephantPage(el, ctx) {
           <ol class="turn-order">
             ${state.order.map((id) => html`<li><span>${E.playerName(state, id)}</span></li>`)}
           </ol>
-          <p class="muted small">Pon todos los regalos en la mesa. Al final, ${E.playerName(state, state.order[0])} podrá cambiar su regalo.</p>
+          <p class="muted small">Pon todos los regalos en la mesa.${E.hasFinalRound(state) ? ` Al final, ${E.playerName(state, state.order[0])} podrá cambiar su regalo.` : ' El juego termina al abrir el último regalo.'}</p>
         </section>
         <button class="btn btn-primary btn-block btn-lg" id="start-btn"><i class="fa-solid fa-play"></i> ¡Empezar!</button>
         <div class="btn-row">
@@ -369,7 +371,7 @@ export async function elephantPage(el, ctx) {
     );
     $('#share').onclick = () =>
       shareText('Elefante blanco', `🐘🎁 Elefante blanco - Gifting Rabbit\n\n${res.map((r) => `${r.player}: ${r.gift?.name || '—'}`).join('\n')}`);
-    $('#again').onclick = () => setState(E.newGame(names, { onlyLastOpened }));
+    $('#again').onclick = () => setState(E.newGame(names, { finalRound }));
     $('#undo-end').onclick = () => setState(E.undoLast(state));
   }
 
