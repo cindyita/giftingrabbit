@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "sync": "vite build && cap sync",
     "android": "vite build && cap sync android && cap open android",
-    "ios": "vite build && cap sync ios && cap open ios"
+    "ios": "vite build && cap sync ios && cap open ios",
+    "test": "node --test tests/games.test.js"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",

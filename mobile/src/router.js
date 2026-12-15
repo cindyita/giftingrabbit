@@ -85,6 +85,7 @@ async function handle() {
       ${r.tab
         ? html`<nav class="tabbar">
             ${tab('/home', 'fa-gift', 'Intercambios', r.tab)}
+            ${tab('/games', 'fa-dice', 'Juegos', r.tab)}
             ${tab('/profile', 'fa-user', 'Mi perfil', r.tab)}
             ${tab('/settings', 'fa-gear', 'Ajustes', r.tab)}
           </nav>`

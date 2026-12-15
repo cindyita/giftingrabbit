@@ -25,3 +25,22 @@ export async function shareCode(name, code) {
   }
   copyCode(code);
 }
+
+/** Comparte un texto (resultados de juegos) con el menú nativo; si no se puede, lo copia. */
+export async function shareText(title, text) {
+  try {
+    const can = await Share.canShare();
+    if (can.value) {
+      await Share.share({ title, text, dialogTitle: title });
+      return;
+    }
+  } catch (e) {
+    if (String(e?.message || '').toLowerCase().includes('cancel')) return;
+  }
+  try {
+    await Clipboard.write({ string: text });
+    toast('Se copió el resultado');
+  } catch (e) {
+    toast('No se pudo compartir', 'error');
+  }
+}
