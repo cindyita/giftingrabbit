@@ -74,6 +74,9 @@ if(isset($_GET['page'])){
         case 'tutorials':
             $pages->menuHTML();
         break;
+        case 'app':
+            $pages->menuHTML();
+        break;
     }
 
 }
@@ -113,6 +116,8 @@ $router->add('/contact', 'PagesController@contact');
 $router->add('/exchange', 'PagesController@exchange');
 
 $router->add('/tutorials', 'PagesController@tutorials');
+
+$router->add('/app', 'PagesController@app');
 
 $router->run();
 

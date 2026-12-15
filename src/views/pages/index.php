@@ -218,6 +218,19 @@
 
         <br><br><br>
 
+        <div class="white-box app-promo d-flex flex-column flex-lg-row align-items-center gap-4">
+            <div class="app-promo-img">
+                <img src="assets/img/system/app-preview.webp" alt="App de Gifting Rabbit" loading="lazy">
+            </div>
+            <div class="text-center text-lg-start">
+                <h2><i class="fa-brands fa-android text-secondary"></i> Llévalo en tu celular</h2>
+                <p>Descarga la app para Android: tus intercambios con tu misma cuenta y juegos para tus fiestas como el elefante blanco y la papa caliente.</p>
+                <a href="app"><button class="button-display"><span><i class="fa-solid fa-download"></i> Descargar la app</span></button></a>
+            </div>
+        </div>
+
+        <br><br><br>
+
         <div class="white-box d-flex flex-column flex-lg-row gap-3">
             <div class="w25 d-flex align-items-center">
                 <img src="assets/img/system/gift_green.webp" alt="regalos intercambio verde" width="100%" loading="lazy">

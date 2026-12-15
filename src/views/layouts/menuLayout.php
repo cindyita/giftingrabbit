@@ -26,6 +26,10 @@
                                 <i class="fa-solid fa-gear"></i>
                                 <span>Configuración</span>
                             </a></li>
+                            <li><a class="dropdown-item" href="app">
+                                <i class="fa-brands fa-android"></i>
+                                <span>Descargar app</span>
+                            </a></li>
                             <li><hr class="dropdown-divider"></hr></li>
                             <li><a class="dropdown-item" href="logout">
                                 <i class="fa-solid fa-right-from-bracket"></i>
