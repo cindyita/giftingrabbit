@@ -1,0 +1,31 @@
+{
+  "name": "giftingrabbit-app",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "sync": "vite build && cap sync",
+    "android": "vite build && cap sync android && cap open android",
+    "ios": "vite build && cap sync ios && cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/clipboard": "^8.0.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
+    "@capacitor/preferences": "^8.0.1",
+    "@capacitor/share": "^8.0.3",
+    "@capacitor/splash-screen": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
+    "@fortawesome/fontawesome-free": "^7.3.1",
+    "canvas-confetti": "^1.9.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "vite": "^8.4.3"
+  }
+}

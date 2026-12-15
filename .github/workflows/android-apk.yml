@@ -1,0 +1,55 @@
+# Compila un APK de prueba de la app móvil cada vez que cambia la carpeta mobile/.
+# Para descargarlo: pestaña "Actions" en GitHub > la ejecución más reciente > "Artifacts" > giftingrabbit-apk.
+# La URL del servidor se toma de la variable del repo VITE_API_URL (Settings > Secrets and variables > Actions > Variables).
+name: App Android (APK de prueba)
+
+on:
+  push:
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/android-apk.yml'
+  pull_request:
+    paths:
+      - 'mobile/**'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Configurar URL del servidor
+        run: |
+          echo "VITE_API_URL=${{ vars.VITE_API_URL || 'https://giftingrabbit.com' }}" > .env
+          echo "VITE_WEB_URL=${{ vars.VITE_WEB_URL || vars.VITE_API_URL || 'https://giftingrabbit.com' }}" >> .env
+
+      - name: Compilar web y sincronizar Android
+        run: npm run build && npx cap sync android
+
+      - name: Compilar APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: giftingrabbit-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14

@@ -3,7 +3,7 @@ RewriteEngine On
 # Bloquear archivos internos (.git, composer, config de despliegue)
 RewriteRule (^|/)\.git(/|$) - [F,L]
 RewriteRule ^(composer\.(json|lock)|cpanel\.yml|\.timetracker|\.gitignore|README\.md)$ - [F,L]
-RewriteRule ^(vendor|sql)(/|$) - [F,L]
+RewriteRule ^(vendor|sql|mobile)(/|$) - [F,L]
 
 RewriteCond %{REQUEST_FILENAME} !-f
 RewriteCond %{REQUEST_FILENAME} !-d

@@ -1,0 +1,13 @@
+node_modules/
+dist/
+.env
+.env.local
+# Archivos generados por Android Studio / Xcode
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/.idea/
+ios/App/Pods/
+ios/App/build/
+ios/DerivedData/

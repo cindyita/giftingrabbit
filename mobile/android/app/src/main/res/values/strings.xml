@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Gifting Rabbit</string>
+    <string name="title_activity_main">Gifting Rabbit</string>
+    <string name="package_name">com.giftingrabbit.app</string>
+    <string name="custom_url_scheme">com.giftingrabbit.app</string>
+</resources>
