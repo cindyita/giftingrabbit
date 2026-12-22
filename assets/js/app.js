@@ -261,3 +261,77 @@ function validateForm(id) {
 //     }
 //     //console.log(isCollapsed);
 // }
+/*-------- Imágenes --------*/
+
+/**
+ * Reduce una foto antes de subirla (máximo 1600 px por lado, JPEG).
+ * Las fotos del celular pesan 3-6 MB y muchos servidores solo aceptan 2 MB.
+ * Si no se puede o no conviene, regresa el archivo original.
+ */
+function compressImage(file, maxSide, quality) {
+    maxSide = maxSide || 1600;
+    quality = quality || 0.85;
+    return new Promise(function (resolve) {
+        if (!file || !file.size || !/^image\/(jpeg|png|webp)$/i.test(file.type) || typeof document.createElement('canvas').toBlob !== 'function') {
+            resolve(file);
+            return;
+        }
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+            var scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+            if (scale === 1 && file.size < 1.5 * 1024 * 1024) {
+                URL.revokeObjectURL(url);
+                resolve(file);
+                return;
+            }
+            var canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            var ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(function (blob) {
+                URL.revokeObjectURL(url);
+                if (!blob || blob.size >= file.size) {
+                    resolve(file);
+                    return;
+                }
+                var name = (file.name || 'imagen').replace(/\.[^.]+$/, '') + '.jpg';
+                resolve(new File([blob], name, { type: 'image/jpeg' }));
+            }, 'image/jpeg', quality);
+        };
+        img.onerror = function () {
+            URL.revokeObjectURL(url);
+            resolve(file);
+        };
+        img.src = url;
+    });
+}
+
+/** Comprime todas las imágenes de un FormData. */
+function compressFormImages(formData) {
+    var tasks = [];
+    formData.forEach(function (value, key) {
+        if (value instanceof File && value.size) {
+            tasks.push(compressImage(value).then(function (file) {
+                formData.set(key, file, file.name);
+            }));
+        }
+    });
+    return Promise.all(tasks).then(function () {
+        return formData;
+    });
+}
+
+/** Si el servidor rechazó la imagen, regresa el motivo para mostrarlo. */
+function uploadErrorMessage(res) {
+    try {
+        var data = typeof res === 'string' ? JSON.parse(res) : res;
+        if (data && data.error === 'image') {
+            return data.message;
+        }
+    } catch (e) {}
+    return null;
+}

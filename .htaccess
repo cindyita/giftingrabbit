@@ -11,7 +11,7 @@ RewriteEngine On
 
 # Bloquear archivos internos (.git, composer, config de despliegue)
 RewriteRule (^|/)\.git(/|$) - [F,L]
-RewriteRule ^(composer\.(json|lock)|cpanel\.yml|\.timetracker|\.gitignore|README\.md)$ - [F,L]
+RewriteRule ^(composer\.(json|lock)|cpanel\.yml|\.timetracker|\.gitignore|\.user\.ini|README\.md)$ - [F,L]
 RewriteRule ^(vendor|sql|mobile)(/|$) - [F,L]
 # En downloads/ solo se sirve el APK
 RewriteRule ^downloads/(?!giftingrabbit\.apk$).+ - [F,L]
