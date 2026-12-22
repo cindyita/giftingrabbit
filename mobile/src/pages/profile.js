@@ -1,4 +1,5 @@
 import { api, imgUrl, errorMessage, setUser, getUser } from '../api.js';
+import { prepareImageField, uploadErrorMessage } from '../image.js';
 import { html, render, $, toast, sheet, withLoading, formatDate, loadingView, errorView, relativeDate } from '../ui.js';
 
 const avatar = (file, bust) => {
@@ -76,16 +77,14 @@ function editProfile(user) {
         form.addEventListener('submit', async (e) => {
           e.preventDefault();
           const fd = new FormData(form);
-          const file = fd.get('img-profile');
-          if (file && file.size > 5 * 1024 * 1024) return toast('La imagen pesa más de 5 MB', 'error');
-          if (!file || !file.size) fd.delete('img-profile');
           await withLoading(e.submitter, async () => {
             try {
+              await prepareImageField(fd, 'img-profile');
               const res = await api('saveprofile', fd);
               if (res === 1) {
                 toast('Se guardó tu perfil');
                 close(true);
-              } else toast('Algo salió mal', 'error');
+              } else toast(uploadErrorMessage(res) || 'Algo salió mal', 'error');
             } catch (err) {
               toast(errorMessage(err), 'error');
             }

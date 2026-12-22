@@ -112,7 +112,7 @@ $(document).ready(function () {
             message("error", "El precio mínimo no puede ser mayor al precio máximo");
             return;
         }
-        var formData = new FormData(this);
+        compressFormImages(new FormData(this)).then(function (formData) {
         $.ajax({
             url: './src/controllers/actionsController.php?action=editExchange',
             type: 'POST',
@@ -127,13 +127,15 @@ $(document).ready(function () {
                         window.location.reload();
                     }, 2500);
                 } else {
-                    message("error", "Algo salió mal");
+                    message("error", uploadErrorMessage(res) || "Algo salió mal");
                     console.log(res);
                 }
             },
             error: function(xhr, status, error) {
+                message("error", xhr.status == 413 ? "La imagen pesa demasiado." : "Algo salió mal");
                 console.error('Error en la solicitud. Código de estado: ' + xhr.status);
             }
+        });
         });
     });
 

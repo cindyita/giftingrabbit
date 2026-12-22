@@ -120,25 +120,99 @@ function passwordNeedsUpgrade($db, $stored){
 
 /*-------- Archivos --------*/
 
+/*-------- Imágenes --------*/
+
+/** Último error de subida de imagen (texto para mostrar al usuario). */
+function lastUploadError($message = null) {
+    static $last = '';
+    if ($message !== null) {
+        $last = $message;
+    }
+    return $last;
+}
+
+/** Convierte "8M", "512K"... de php.ini a bytes. */
+function iniBytes($value) {
+    $value = trim((string) $value);
+    $num = (float) $value;
+    switch (strtolower(substr($value, -1))) {
+        case 'g': $num *= 1024;
+        case 'm': $num *= 1024;
+        case 'k': $num *= 1024;
+    }
+    return (int) $num;
+}
+
+/** Tamaño máximo real de imagen: el menor entre 5 MB y lo que permite el servidor. */
+function maxImageBytes() {
+    $limits = array_filter([5 * 1024 * 1024, iniBytes(ini_get('upload_max_filesize')), iniBytes(ini_get('post_max_size'))]);
+    return min($limits);
+}
+
+function maxImageText() {
+    return rtrim(rtrim(number_format(maxImageBytes() / 1048576, 1), '0'), '.') . ' MB';
+}
+
 /**
- * Sube una imagen validando su contenido real (no solo la extensión) y un tamaño máximo de 5 MB.
- * Devuelve el nombre final del archivo o null si no es válida.
+ * Si el envío completo supera post_max_size, PHP descarta TODO el formulario ($_POST y $_FILES vacíos).
+ * Hay que detectarlo para no guardar campos vacíos (p. ej. borrar la biografía).
+ */
+function requestTooLarge() {
+    $length = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+    $max = iniBytes(ini_get('post_max_size'));
+    return empty($_POST) && empty($_FILES) && $length > 0 && $max > 0 && $length > $max;
+}
+
+/** Responde el error de imagen en un formato que entienden la web y la app. */
+function imageUploadFailed($message = null) {
+    echo json_encode(['error' => 'image', 'message' => $message ?: lastUploadError()]);
+}
+
+/**
+ * Sube una imagen validando su contenido real (no solo la extensión).
+ * Crea la carpeta si no existe. Devuelve el nombre final o null (el motivo queda en lastUploadError()).
+ * Cada subida usa un nombre nuevo para que el navegador y la app no muestren la imagen vieja en caché.
  */
 function uploadImage($file, $directory, $baseName){
-    if (!isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) {
+    $fail = function ($message, $log = null) {
+        if ($log) {
+            error_log('uploadImage: ' . $log);
+        }
+        lastUploadError($message);
         return null;
+    };
+
+    $error = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+    if ($error === UPLOAD_ERR_INI_SIZE || $error === UPLOAD_ERR_FORM_SIZE) {
+        return $fail('La imagen pesa demasiado. El máximo es ' . maxImageText() . '.');
     }
-    if (($file['size'] ?? 0) > 5 * 1024 * 1024) {
-        return null;
+    if ($error === UPLOAD_ERR_PARTIAL) {
+        return $fail('La imagen no se terminó de subir. Intenta de nuevo.');
     }
+    if ($error !== UPLOAD_ERR_OK) {
+        return $fail('El servidor no pudo recibir la imagen.', 'código de error de PHP ' . $error);
+    }
+    if (($file['size'] ?? 0) > maxImageBytes()) {
+        return $fail('La imagen pesa demasiado. El máximo es ' . maxImageText() . '.');
+    }
+
     $info = @getimagesize($file['tmp_name']);
     $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'];
     if (!$info || !isset($types[$info[2]])) {
-        return null;
+        return $fail('El archivo no es una imagen válida. Usa JPG, PNG, GIF o WEBP.');
     }
-    $fileName = $baseName . '.' . $types[$info[2]];
+
+    $directory = rtrim($directory, '/') . '/';
+    if (!is_dir($directory) && !@mkdir($directory, 0755, true)) {
+        return $fail('El servidor no pudo guardar la imagen.', 'no existe y no se pudo crear la carpeta ' . $directory);
+    }
+    if (!is_writable($directory)) {
+        return $fail('El servidor no pudo guardar la imagen.', 'sin permisos de escritura en ' . $directory);
+    }
+
+    $fileName = $baseName . '_' . bin2hex(random_bytes(4)) . '.' . $types[$info[2]];
     if (!move_uploaded_file($file['tmp_name'], $directory . $fileName)) {
-        return null;
+        return $fail('El servidor no pudo guardar la imagen.', 'move_uploaded_file falló en ' . $directory);
     }
     return $fileName;
 }
@@ -355,6 +429,10 @@ function recoverPass(){
 
 function saveprofile(){
     $id_user = requireLogin();
+    if (requestTooLarge()) {
+        imageUploadFailed('La imagen pesa demasiado. El máximo es ' . maxImageText() . '.');
+        return;
+    }
     $data = getData();
     $db = new QueryModel();
 
@@ -362,9 +440,15 @@ function saveprofile(){
     $newimgprofile = null;
     if (isset($_FILES['img-profile']) && !empty($_FILES['img-profile']['name'])) {
         $uploadDirectory = __DIR__ . '/../../assets/img/user/img-profile/';
-        $oldImg = $_SESSION['userdata']['img_profile'] ?? '';
+        $oldImg = $db->query("SELECT img_profile FROM SYS_USER WHERE id = :id", [':id' => $id_user])[0]['img_profile'] ?? '';
 
         $newimgprofile = uploadImage($_FILES['img-profile'], $uploadDirectory, (string) $id_user);
+
+        // Si la imagen falla no se guarda nada, para que el usuario lo vea y pueda reintentar
+        if (!$newimgprofile) {
+            imageUploadFailed();
+            return;
+        }
 
         if ($newimgprofile) {
             if ($oldImg && $oldImg !== $newimgprofile) {
@@ -523,12 +607,20 @@ function sendContactForm(){
 
 function createExchange(){
     $id_user = requireLogin();
+    if (requestTooLarge()) {
+        imageUploadFailed('La imagen pesa demasiado. El máximo es ' . maxImageText() . '.');
+        return;
+    }
     $data = getData();
     $db = new QueryModel();
 
     $newFileName = null;
     if (isset($_FILES['img']) && !empty($_FILES['img']['name'])) {
         $newFileName = uploadImage($_FILES['img'], __DIR__ . '/../../assets/img/exchanges/', "gr" . $id_user . datetime());
+        if (!$newFileName) {
+            imageUploadFailed();
+            return;
+        }
     }
 
     $insertData = [
@@ -836,6 +928,10 @@ function giveAdmin(){
 
 function editExchange(){
     $id_user = requireLogin();
+    if (requestTooLarge()) {
+        imageUploadFailed('La imagen pesa demasiado. El máximo es ' . maxImageText() . '.');
+        return;
+    }
     $data = getData();
     $db = new QueryModel();
     $id_exchange = postInt($data, 'id_exchange');
@@ -860,6 +956,10 @@ function editExchange(){
     if (isset($_FILES['img']) && !empty($_FILES['img']['name'])) {
         $uploadDirectory = __DIR__ . '/../../assets/img/exchanges/';
         $newFileName = uploadImage($_FILES['img'], $uploadDirectory, "gr" . $id_user . datetime());
+        if (!$newFileName) {
+            imageUploadFailed();
+            return;
+        }
 
         if ($newFileName) {
             $existimg = $db->query('SELECT img FROM REG_EXCHANGES WHERE id = :id', [':id' => $id_exchange]);

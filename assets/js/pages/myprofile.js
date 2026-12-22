@@ -7,6 +7,9 @@ $(document).ready(function () {
 
         checkExist('username', 'username', $("#actual_username").val())
         .then(function () {
+            return compressFormImages(formData);
+        })
+        .then(function (formData) {
 
             $.ajax({
                 url: './src/controllers/actionsController.php?action=saveprofile',
@@ -20,11 +23,12 @@ $(document).ready(function () {
                         updateData();
                         changeMode('view');
                     } else {
-                        message("error", "Algo salió mal");
+                        message("error", uploadErrorMessage(res) || "Algo salió mal");
                         console.log(res);
                     }
                 },
                 error: function (xhr, status, error) {
+                    message("error", xhr.status == 413 ? "La imagen pesa demasiado." : "Algo salió mal");
                     console.error('Error en la solicitud. Código de estado: ' + xhr.status);
                 }
             });

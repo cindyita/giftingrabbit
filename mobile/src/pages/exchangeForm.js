@@ -1,6 +1,7 @@
 import { api, imgUrl, errorMessage } from '../api.js';
 import { html, render, $, toast, withLoading, loadingView, errorView } from '../ui.js';
 import { navigate } from '../router.js';
+import { prepareImageField, uploadErrorMessage } from '../image.js';
 
 /** Crear (sin id) o editar (con id) un intercambio. Mismos campos que la web. */
 export async function exchangeFormPage(el, ctx) {
@@ -78,12 +79,12 @@ export async function exchangeFormPage(el, ctx) {
     const min = parseFloat(fd.get('min_price'));
     const max = parseFloat(fd.get('max_price'));
     if (!isNaN(min) && !isNaN(max) && min > max) return toast('El precio mínimo no puede ser mayor al máximo', 'error');
-    if (!fd.get('img') || !fd.get('img').size) fd.delete('img');
     if (drawn) fd.delete('main_question');
     if (id) fd.append('id_exchange', id);
 
     await withLoading(e.submitter, async () => {
       try {
+        await prepareImageField(fd, 'img');
         const res = await api(id ? 'editExchange' : 'createExchange', fd);
         if (res === 1) {
           toast(id ? 'Se guardaron los cambios' : '¡Se creó el intercambio!');
@@ -92,7 +93,7 @@ export async function exchangeFormPage(el, ctx) {
         } else if (res === 6) {
           toast('No tienes permiso para editarlo', 'error');
         } else {
-          toast('Algo salió mal', 'error');
+          toast(uploadErrorMessage(res) || 'Algo salió mal', 'error');
         }
       } catch (err) {
         toast(errorMessage(err), 'error');

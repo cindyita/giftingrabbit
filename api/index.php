@@ -95,7 +95,22 @@ if ($action === 'ping') {
     try {
         $pingDb = new QueryModel();
         $tables = $pingDb->query("SELECT COUNT(*) AS n FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('SYS_API_TOKENS', 'REG_API_ATTEMPTS')");
-        echo json_encode(['api' => 'ok', 'db' => 'ok', 'api_tables' => (int) ($tables[0]['n'] ?? 0) === 2 ? 'ok' : 'faltan: corre sql/api_migration.sql']);
+        $folders = [];
+        foreach (['img-profile' => '/../assets/img/user/img-profile', 'exchanges' => '/../assets/img/exchanges'] as $name => $dir) {
+            $path = __DIR__ . $dir;
+            if (!is_dir($path)) {
+                @mkdir($path, 0755, true);
+            }
+            $folders[$name] = !is_dir($path) ? 'no existe' : (is_writable($path) ? 'ok' : 'sin permisos de escritura');
+        }
+        echo json_encode([
+            'api' => 'ok',
+            'db' => 'ok',
+            'api_tables' => (int) ($tables[0]['n'] ?? 0) === 2 ? 'ok' : 'faltan: corre sql/api_migration.sql',
+            'image_folders' => $folders,
+            'max_image' => maxImageText(),
+            'php_limits' => ['upload_max_filesize' => ini_get('upload_max_filesize'), 'post_max_size' => ini_get('post_max_size')],
+        ]);
     } catch (Throwable $e) {
         error_log('API ping: ' . $e->getMessage());
         echo json_encode(['api' => 'ok', 'db' => 'no conecta']);
